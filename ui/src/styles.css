@@ -121,22 +121,66 @@ body {
 
 .app {
   display: grid;
-  grid-template-columns: 46px 230px 1fr 230px;
+  /* --sidebar-w / --chat-w do App đặt (kéo mép panel để đổi), đây là mặc định. */
+  grid-template-columns: 46px var(--sidebar-w, 230px) minmax(0, 1fr) 230px;
   grid-template-rows: 1fr 26px;
   height: 100vh;
 }
 
 /* Panel phải (backlinks) và chat agent đều đóng/mở được → grid co giãn theo tổ hợp */
 .app.chat-open {
-  grid-template-columns: 46px 230px 1fr 230px 320px;
+  grid-template-columns: 46px var(--sidebar-w, 230px) minmax(0, 1fr) 230px var(--chat-w, 320px);
 }
 
 .app.right-closed {
-  grid-template-columns: 46px 230px 1fr;
+  grid-template-columns: 46px var(--sidebar-w, 230px) minmax(0, 1fr);
 }
 
 .app.right-closed.chat-open {
-  grid-template-columns: 46px 230px 1fr 320px;
+  grid-template-columns: 46px var(--sidebar-w, 230px) minmax(0, 1fr) var(--chat-w, 320px);
+}
+
+/* ---- kéo mép để đổi độ rộng sidebar / panel Agent ---- */
+/* Vùng bắt 6px đè lên đường viền, vạch màu accent hiện khi rê chuột / đang kéo. */
+.panel-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 20;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel-resizer.right {
+  right: -3px;
+}
+
+.panel-resizer.left {
+  left: -3px;
+}
+
+.panel-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: transparent;
+  transition: background 120ms;
+}
+
+.panel-resizer:hover::after,
+.panel-resizer.active::after {
+  background: var(--accent);
+}
+
+/* Đang kéo: con trỏ giữ dạng col-resize trên toàn màn hình, không bôi đen chữ. */
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 
 .app.right-closed .rightbar {
@@ -186,6 +230,8 @@ body {
 /* ---- sidebar trái ---- */
 .sidebar {
   grid-row: 1;
+  position: relative;
+  min-width: 0;
   background: var(--bg-side);
   border-right: 1px solid var(--border);
   display: flex;
@@ -2932,6 +2978,8 @@ details[open] > .tree-dir .tree-dir-arrow {
 /* ---- chat với agent ---- */
 .chatbar {
   grid-row: 1;
+  position: relative;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-side);
