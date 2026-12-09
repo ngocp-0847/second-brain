@@ -41,9 +41,9 @@
   --code: #e0b06a;
   --hover: #ffffff14;
   --hover-soft: #ffffff0d;
+  --tree-guide: #ffffff14;
   --overlay: #00000066;
   --selection: #3b4261;
-  --line-active: #ffffff08;
   --scrollbar: #2f3549;
   --canvas-dot: #ffffff0d;
   --group-bg: #ffffff06;
@@ -92,9 +92,9 @@
   /* Overlay hover đảo từ trắng sang đen, nếu không sẽ vô hình trên nền sáng */
   --hover: #0000000f;
   --hover-soft: #00000008;
+  --tree-guide: #00000012;
   --overlay: #1b1e2859;
   --selection: #cdd7f5;
-  --line-active: #00000006;
   --scrollbar: #c3c8d6;
   --canvas-dot: #00000014;
   --group-bg: #00000008;
@@ -328,8 +328,14 @@ body.col-resizing * {
   padding-bottom: var(--sp-md);
 }
 
+/* Nhịp dòng theo tỉ lệ Obsidian: chữ 13.5px, dòng ~28px (≈ 2× cỡ chữ) — thoáng,
+ * dễ dò mắt hơn kiểu 24px sát nhau. Mỗi dòng cách nhau 1px để nền hover/active
+ * của hai dòng liền kề không dính thành một mảng. */
 .tree {
+  --tree-row-pad: 4px;
   padding: 0 var(--sp-xs);
+  font-size: 13.5px;
+  line-height: 19px;
   user-select: none;
 }
 
@@ -338,9 +344,11 @@ body.col-resizing * {
   align-items: center;
   gap: var(--sp-xs);
   cursor: pointer;
-  padding: 3px var(--sp-sm);
+  margin-bottom: 1px;
+  padding: var(--tree-row-pad) var(--sp-sm);
+  /* Folder không in đậm (như Obsidian) — mũi tên + đường thụt lề đã đủ phân cấp. */
   color: var(--fg);
-  font-weight: 600;
+  font-weight: 400;
   border-radius: var(--r-sm);
   list-style: none;
 }
@@ -360,12 +368,17 @@ details[open] > .tree-dir .tree-dir-arrow {
   transform: rotate(90deg);
 }
 
+/* Đường dẫn thụt lề kiểu Obsidian: vạch dọc mảnh thẳng dưới mũi tên folder
+ * (padding 8px + nửa mũi tên 7px), file con bắt đầu thẳng hàng với tên folder. */
 .tree-indent {
-  padding-left: 14px;
+  margin-left: 14px;
+  padding-left: 3px;
+  border-left: 1px solid var(--tree-guide);
 }
 
 .tree-file {
-  padding: 3px var(--sp-sm);
+  margin-bottom: 1px;
+  padding: var(--tree-row-pad) var(--sp-sm);
   border-radius: var(--r-sm);
   cursor: pointer;
   color: var(--fg-soft);
@@ -466,8 +479,9 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  margin-bottom: 1px;
+  padding-top: 3px;
+  padding-bottom: 3px;
   padding-right: var(--sp-sm);
   border-radius: var(--r-sm);
   font-size: 12.5px;
@@ -647,6 +661,9 @@ details[open] > .tree-dir .tree-dir-arrow {
   margin-left: var(--sp-sm);
   vertical-align: middle;
   font-size: 9px;
+  /* Không kế thừa line-height của dòng (19px) — huy hiệu cao hơn dòng sẽ đẩy
+   * riêng dòng đó cao lên, nhịp sidebar lệch. */
+  line-height: 12px;
   letter-spacing: 0.08em;
   color: var(--fg-faint);
   border: 1px solid var(--border);
