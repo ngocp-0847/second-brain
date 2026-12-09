@@ -348,7 +348,11 @@ export function Markdown(
     class?: string;
   },
 ) {
-  const blocks = createMemo(() => parseBlocks(props.text));
+  // Chặn ở chuỗi: chỗ gọi hay truyền `text={n().text}` — object node đổi (kéo,
+  // resize card) làm getter chạy lại dù chữ y nguyên. Memo so === dừng lan
+  // truyền ở đây nên không parse lại khi chữ không đổi.
+  const text = createMemo(() => props.text);
+  const blocks = createMemo(() => parseBlocks(text()));
   return (
     <div class={props.class ? `md ${props.class}` : "md"}>
       <Blocks {...props} blocks={blocks()} />

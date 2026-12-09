@@ -47,6 +47,7 @@ import {
   IconUnlock,
 } from "./icons";
 import { ContextMenu, type MenuAnchor, type MenuItem } from "./menu";
+import { ByKey } from "./keyed";
 import { Markdown } from "./markdown";
 
 export type ShapeKind =
@@ -261,6 +262,7 @@ function CanvasImage(props: { path: string }) {
 
 const resolveColor = (c?: string) => (c ? (PALETTE[c] ?? (c.startsWith("#") ? c : null)) : null);
 const cardColor = (n: CanvasNode) => resolveColor(n.color);
+const nodeKey = (n: CanvasNode) => n.id;
 
 /** Lớp nền SVG của node có shape. Không dùng clip-path vì nó cắt mất card-toolbar + port.
  *
@@ -1800,47 +1802,47 @@ export function CanvasView(props: {
           </Show>
         </svg>
         {/* z-order theo thứ tự mảng nodes (spec): phần tử trước nằm dưới — group Obsidian đặt đầu mảng */}
-        <For each={doc().nodes}>
+        <ByKey each={doc().nodes} key={nodeKey}>
           {(n) => {
-            const tint = () => cardColor(n);
-            if (n.type === "group") {
+            const tint = () => cardColor(n());
+            if (n().type === "group") {
               return (
                 <div
                   class="canvas-group"
-                  data-node-id={n.id}
-                  classList={{ selected: isSelected(n.id), locked: !!n.lock }}
+                  data-node-id={n().id}
+                  classList={{ selected: isSelected(n().id), locked: !!n().lock }}
                   style={{
-                    left: `${n.x}px`,
-                    top: `${n.y}px`,
-                    width: `${n.width}px`,
-                    height: `${n.height}px`,
+                    left: `${n().x}px`,
+                    top: `${n().y}px`,
+                    width: `${n().width}px`,
+                    height: `${n().height}px`,
                     ...(tint() ? { "border-color": tint()!, background: `${tint()}12` } : {}),
                   }}
-                  onMouseDown={(e) => onCardDown(e, n)}
+                  onMouseDown={(e) => onCardDown(e, n())}
                 >
-                  <Show when={selectedCard() === n.id && !n.lock}>
+                  <Show when={selectedCard() === n().id && !n().lock}>
                     <div class="card-toolbar" onMouseDown={(e) => e.stopPropagation()}>
                       <For each={Object.entries(PALETTE)}>
                         {([key, hex]) => (
                           <button
                             class="color-dot"
-                            classList={{ active: n.color === key }}
+                            classList={{ active: n().color === key }}
                             style={{ background: hex }}
                             title={`Màu ${key}`}
-                            onClick={() => setColor(n.id, key)}
+                            onClick={() => setColor(n().id, key)}
                           />
                         )}
                       </For>
                       <button
                         class="color-dot none"
                         title="Bỏ màu"
-                        onClick={() => setColor(n.id, undefined)}
+                        onClick={() => setColor(n().id, undefined)}
                       />
                       <span class="card-toolbar-sep" />
                       <button
                         class="card-toolbar-btn"
                         title="Bỏ nhóm — giữ lại item bên trong (Ctrl+Shift+G)"
-                        onClick={() => removeCard(n.id)}
+                        onClick={() => removeCard(n().id)}
                       >
                         <IconUngroup />
                       </button>
@@ -1849,9 +1851,9 @@ export function CanvasView(props: {
                         title="Xóa cả nhóm lẫn item bên trong"
                         onClick={() =>
                           removeNodes([
-                            n.id,
+                            n().id,
                             ...doc()
-                              .nodes.filter((m) => inGroup(m, n))
+                              .nodes.filter((m) => inGroup(m, n()))
                               .map((m) => m.id),
                           ])
                         }
@@ -1860,20 +1862,20 @@ export function CanvasView(props: {
                       </button>
                     </div>
                   </Show>
-                  <Show when={selectedCard() === n.id && !n.lock}>
+                  <Show when={selectedCard() === n().id && !n().lock}>
                     <For each={["nw", "ne", "se", "sw"]}>
                       {(dir) => (
                         <div
                           class={`canvas-resize ${dir}`}
                           title="Kéo để đổi kích thước"
-                          onMouseDown={(e) => startResize(e, n, dir)}
+                          onMouseDown={(e) => startResize(e, n(), dir)}
                         />
                       )}
                     </For>
                   </Show>
                   {/* Nhãn nhóm: double-click để đặt tên, như tên frame trên Miro. */}
                   <Show
-                    when={labelEdit() === n.id}
+                    when={labelEdit() === n().id}
                     fallback={
                       <span
                         class="canvas-group-label"
@@ -1882,18 +1884,18 @@ export function CanvasView(props: {
                         onMouseDown={(e) => e.stopPropagation()}
                         onDblClick={(e) => {
                           e.stopPropagation();
-                          if (n.lock) return;
-                          setSelectedCard(n.id);
-                          setLabelEdit(n.id);
+                          if (n().lock) return;
+                          setSelectedCard(n().id);
+                          setLabelEdit(n().id);
                         }}
                       >
-                        {n.label || "Nhóm"}
+                        {n().label || "Nhóm"}
                       </span>
                     }
                   >
                     <input
                       class="canvas-group-label canvas-group-input"
-                      value={n.label ?? ""}
+                      value={n().label ?? ""}
                       placeholder="Tên nhóm"
                       // Focus phải đặt sau khi input đã vào DOM, nên hoãn một nhịp.
                       ref={(el) =>
@@ -1909,7 +1911,7 @@ export function CanvasView(props: {
                       }}
                       onBlur={(e) => {
                         const v = e.currentTarget.value.trim();
-                        if (v !== (n.label ?? "")) setLabel(n.id, v);
+                        if (v !== (n().label ?? "")) setLabel(n().id, v);
                         setLabelEdit(null);
                       }}
                     />
@@ -1918,25 +1920,25 @@ export function CanvasView(props: {
               );
             }
             // Node text có `shape` → nền là lớp SVG, card chỉ còn vai trò hit-box.
-            const shaped = () => n.type === "text" && !!n.shape;
-            const cardH = () => shownH(n);
+            const shaped = () => n().type === "text" && !!n().shape;
+            const cardH = () => shownH(n());
             /** Chữ vừa xuống dòng và tràn khung: nới card đúng phần thiếu thay vì
              *  để nó sinh thanh cuộn. Vòng sau ResizeObserver đo lại còn 0 nên
              *  dừng — padding của shape khai bằng % là % BỀ RỘNG, không đổi theo
              *  chiều cao, nên không có chuyện đuổi nhau. */
             const onOverflow = (over: number) => {
-              if (over > 1) setLiveH({ id: n.id, h: cardH() + Math.ceil(over) });
+              if (over > 1) setLiveH({ id: n().id, h: cardH() + Math.ceil(over) });
             };
             /** Đóng editor: chốt cả chữ và chiều cao đã nới thành MỘT bước undo. */
             const finishEdit = (text: string) => {
               const h = cardH();
               // Chỉ xoá phần của chính card này: editor mới (card khác) có thể đã
               // kịp đo và đặt liveH trước khi cleanup của card cũ chạy.
-              setLiveH((l) => (l && l.id === n.id ? null : l));
-              if (text !== (n.text ?? "") || h !== n.height) {
+              setLiveH((l) => (l && l.id === n().id ? null : l));
+              if (text !== (n().text ?? "") || h !== n().height) {
                 mutate((d) => ({
                   ...d,
-                  nodes: d.nodes.map((x) => (x.id === n.id ? { ...x, text, height: h } : x)),
+                  nodes: d.nodes.map((x) => (x.id === n().id ? { ...x, text, height: h } : x)),
                 }));
               }
               setEditing(null);
@@ -1948,7 +1950,7 @@ export function CanvasView(props: {
                   <div
                     class={`canvas-resize ${dir}`}
                     title="Kéo để đổi kích thước"
-                    onMouseDown={(e) => startResize(e, n, dir)}
+                    onMouseDown={(e) => startResize(e, n(), dir)}
                   />
                 )}
               </For>
@@ -1957,20 +1959,20 @@ export function CanvasView(props: {
               <div class="ct-group">
                 <button
                   class="card-toolbar-btn card-shape-btn"
-                  classList={{ open: shapePick() === n.id }}
+                  classList={{ open: shapePick() === n().id }}
                   title="Đổi hình khối"
-                  onClick={() => setShapePick(shapePick() === n.id ? null : n.id)}
+                  onClick={() => setShapePick(shapePick() === n().id ? null : n().id)}
                 >
-                  <ShapeGlyph kind={n.shape ?? "rounded"} />
+                  <ShapeGlyph kind={n().shape ?? "rounded"} />
                 </button>
-                <Show when={shapePick() === n.id}>
+                <Show when={shapePick() === n().id}>
                   <div class="ct-popover ct-shape-grid">
                     <button
                       class="ct-shape-item"
-                      classList={{ active: !n.shape }}
+                      classList={{ active: !n().shape }}
                       title="Card thường (bỏ hình khối)"
                       onClick={() => {
-                        setShape(n.id, undefined);
+                        setShape(n().id, undefined);
                         setShapePick(null);
                       }}
                     >
@@ -1980,10 +1982,10 @@ export function CanvasView(props: {
                       {(s) => (
                         <button
                           class="ct-shape-item"
-                          classList={{ active: n.shape === s.kind }}
+                          classList={{ active: n().shape === s.kind }}
                           title={s.label}
                           onClick={() => {
-                            setShape(n.id, s.kind);
+                            setShape(n().id, s.kind);
                             setShapePick(null);
                           }}
                         >
@@ -1997,26 +1999,26 @@ export function CanvasView(props: {
             );
             const Content = () => (
               <>
-                {n.type === "file" && isImagePath(n.file) ? (
-                  <CanvasImage path={n.file!} />
-                ) : n.type === "file" ? (
+                {n().type === "file" && isImagePath(n().file) ? (
+                  <CanvasImage path={n().file!} />
+                ) : n().type === "file" ? (
                   <div class="canvas-file-body">
                     <div class="canvas-file-name">
-                      <IconNoteCard /> {n.file?.replace(/\.md$/i, "")}
-                      {n.subpath ?? ""}
+                      <IconNoteCard /> {n().file?.replace(/\.md$/i, "")}
+                      {n().subpath ?? ""}
                     </div>
                     <div class="canvas-file-hint">double-click để mở</div>
                   </div>
-                ) : n.type === "link" ? (
+                ) : n().type === "link" ? (
                   <div class="canvas-file-body">
                     <div class="canvas-file-name">
-                      <IconLink /> {n.url}
+                      <IconLink /> {n().url}
                     </div>
                     <div class="canvas-file-hint">double-click mở trong trình duyệt</div>
                   </div>
-                ) : editing() === n.id ? (
+                ) : editing() === n().id ? (
                   <CardEditor
-                    text={n.text ?? ""}
+                    text={n().text ?? ""}
                     getNotes={props.getNotes}
                     onOpenNote={props.onOpenNote}
                     // Trong hình khối thì không có rich text: chỗ hẹp, thanh
@@ -2027,8 +2029,8 @@ export function CanvasView(props: {
                   />
                 ) : (
                   <div class="canvas-text">
-                    <Show when={n.text} fallback={<>…</>}>
-                      <Markdown text={n.text!} onOpenNote={props.onOpenNote} />
+                    <Show when={n().text} fallback={<>…</>}>
+                      <Markdown text={n().text!} onOpenNote={props.onOpenNote} />
                     </Show>
                   </div>
                 )}
@@ -2038,54 +2040,55 @@ export function CanvasView(props: {
               <div
                 class="canvas-card"
                 classList={{
-                  "canvas-file": n.type === "file",
+                  "canvas-file": n().type === "file",
                   "canvas-shaped": shaped(),
-                  "canvas-sticky": n.shape === "sticky",
-                  selected: isSelected(n.id),
-                  locked: !!n.lock,
+                  "canvas-sticky": n().shape === "sticky",
+                  selected: isSelected(n().id),
+                  locked: !!n().lock,
                 }}
-                data-node-id={n.id}
+                data-node-id={n().id}
                 style={{
-                  left: `${n.x}px`,
-                  top: `${n.y}px`,
-                  width: `${n.width}px`,
+                  left: `${n().x}px`,
+                  top: `${n().y}px`,
+                  width: `${n().width}px`,
                   height: `${cardH()}px`,
                   // Node có shape: màu nằm trong SVG, không tô lên card.
                   ...(tint() && !shaped()
                     ? { "border-color": tint()!, background: `${tint()}1a` }
                     : {}),
                 }}
-                onMouseDown={(e) => onCardDown(e, n)}
+                onMouseDown={(e) => onCardDown(e, n())}
                 onDblClick={(e) => {
                   e.stopPropagation();
-                  if (n.lock) return; // khoá thì double-click không mở editor
-                  if (n.type === "text") setEditing(n.id);
-                  else if (n.type === "file" && n.file && !isImagePath(n.file))
-                    props.onOpenNote(n.file);
-                  else if (n.type === "link" && n.url) window.open(n.url, "_blank");
+                  const node = n();
+                  if (node.lock) return; // khoá thì double-click không mở editor
+                  if (node.type === "text") setEditing(node.id);
+                  else if (node.type === "file" && node.file && !isImagePath(node.file))
+                    props.onOpenNote(node.file);
+                  else if (node.type === "link" && node.url) window.open(node.url, "_blank");
                 }}
               >
                 {/* Toolbar nổi khi card được chọn: 6 màu + bỏ màu + xóa.
                     Card khoá không có toolbar — mở khoá bằng menu chuột phải. */}
-                <Show when={selectedCard() === n.id && editing() !== n.id && !n.lock}>
+                <Show when={selectedCard() === n().id && editing() !== n().id && !n().lock}>
                   <div class="card-toolbar" onMouseDown={(e) => e.stopPropagation()}>
                     <For each={Object.entries(PALETTE)}>
                       {([key, hex]) => (
                         <button
                           class="color-dot"
-                          classList={{ active: n.color === key }}
+                          classList={{ active: n().color === key }}
                           style={{ background: hex }}
                           title={`Màu ${key}`}
-                          onClick={() => setColor(n.id, key)}
+                          onClick={() => setColor(n().id, key)}
                         />
                       )}
                     </For>
                     <button
                       class="color-dot none"
                       title="Bỏ màu"
-                      onClick={() => setColor(n.id, undefined)}
+                      onClick={() => setColor(n().id, undefined)}
                     />
-                    <Show when={n.type === "text"}>
+                    <Show when={n().type === "text"}>
                       <span class="card-toolbar-sep" />
                       <ShapePicker />
                     </Show>
@@ -2093,7 +2096,7 @@ export function CanvasView(props: {
                     <button
                       class="card-toolbar-btn danger"
                       title="Xóa card (Delete)"
-                      onClick={() => removeCard(n.id)}
+                      onClick={() => removeCard(n().id)}
                     >
                       <IconTrash />
                     </button>
@@ -2102,7 +2105,7 @@ export function CanvasView(props: {
                 {/* Thanh format nổi phía trên card lúc đang gõ, đúng chỗ của
                     toolbar màu (hai cái loại trừ nhau). Nổi lên thay vì nằm
                     trong card để không ăn chỗ của chữ. Hình khối không có. */}
-                <Show when={editing() === n.id && !shaped() && fmtApi()}>
+                <Show when={editing() === n().id && !shaped() && fmtApi()}>
                   {(api) => (
                     <div
                       class="card-format"
@@ -2133,28 +2136,28 @@ export function CanvasView(props: {
                     </div>
                   )}
                 </Show>
-                <Show when={selectedCard() === n.id && editing() !== n.id && !n.lock}>
+                <Show when={selectedCard() === n().id && editing() !== n().id && !n().lock}>
                   <Handles />
                 </Show>
                 <div
                   class="canvas-port left"
                   title="Kéo để nối"
-                  onMouseDown={(e) => startLink(e, n, "left")}
+                  onMouseDown={(e) => startLink(e, n(), "left")}
                 />
                 <div
                   class="canvas-port right"
                   title="Kéo để nối"
-                  onMouseDown={(e) => startLink(e, n, "right")}
+                  onMouseDown={(e) => startLink(e, n(), "right")}
                 />
                 <div
                   class="canvas-port top"
                   title="Kéo để nối"
-                  onMouseDown={(e) => startLink(e, n, "top")}
+                  onMouseDown={(e) => startLink(e, n(), "top")}
                 />
                 <div
                   class="canvas-port bottom"
                   title="Kéo để nối"
-                  onMouseDown={(e) => startLink(e, n, "bottom")}
+                  onMouseDown={(e) => startLink(e, n(), "bottom")}
                 />
                 <Show
                   when={shaped()}
@@ -2164,15 +2167,15 @@ export function CanvasView(props: {
                     </div>
                   }
                 >
-                  <ShapeLayer node={n} tint={tint()} h={cardH()} />
-                  <div class="canvas-shape-body" style={{ padding: SHAPE_INSET[n.shape!] }}>
+                  <ShapeLayer node={n()} tint={tint()} h={cardH()} />
+                  <div class="canvas-shape-body" style={{ padding: SHAPE_INSET[n().shape!] }}>
                     <Content />
                   </div>
                 </Show>
               </div>
             );
           }}
-        </For>
+        </ByKey>
         {/* Preview khi kéo: vẽ đúng hình của tool đang chọn, co giãn theo chuột */}
         <Show when={draft()}>
           {(d) => {
