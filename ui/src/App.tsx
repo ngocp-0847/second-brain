@@ -3237,6 +3237,7 @@ export default function App() {
         onClearSelection={() => setChatSel(null)}
         onVaultChanged={vaultChanged}
         onClose={toggleChat}
+        onOpenNote={(p) => void openByPath(p)}
       />
 
       <footer class="statusbar">
