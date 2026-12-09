@@ -427,12 +427,37 @@ fn rename_file(from: String, to: String, state: State<AppState>) -> CmdResult<St
             std::fs::create_dir_all(dir)?;
         }
         std::fs::rename(&from_abs, &to_abs)?;
+        vault_core::order::update_quiet(&v.root, |o| o.on_move(&from, &to_norm, false));
         v.index()?;
         Ok(to_norm)
     })?;
     // Canvas cũng được ghi qua write_note nên có revision — mang theo path mới.
     with_history(&state, |h| h.rename(&from, &to_norm));
     Ok(to_norm)
+}
+
+/// Thứ tự sắp tay của file explorer (`.brain/order.json`): folder → tên con.
+/// File hỏng (vd. conflict git) → lỗi, UI dùng sort mặc định và báo người dùng.
+#[tauri::command]
+fn tree_order_get(state: State<AppState>) -> CmdResult<std::collections::BTreeMap<String, Vec<String>>> {
+    with_vault(&state, |v| Ok(vault_core::order::load(&v.root)?.folders))
+}
+
+/// Ghi thứ tự của một hoặc nhiều folder trong một lần ghi. Mảng rỗng = bỏ khoá.
+#[tauri::command]
+fn tree_order_set(
+    folders: std::collections::HashMap<String, Vec<String>>,
+    state: State<AppState>,
+) -> CmdResult<()> {
+    with_vault(&state, |v| {
+        vault_core::order::update(&v.root, |o| {
+            let mut changed = false;
+            for (dir, names) in folders {
+                changed |= o.set(&dir, names);
+            }
+            changed
+        })
+    })
 }
 
 /// Xóa cả folder (vào .brain/trash). Không snapshot từng note bên trong —
@@ -1252,6 +1277,8 @@ pub fn run() {
             trash_note,
             trash_folder,
             rename_file,
+            tree_order_get,
+            tree_order_set,
             duplicate_note,
             abs_path,
             reveal_in_explorer,

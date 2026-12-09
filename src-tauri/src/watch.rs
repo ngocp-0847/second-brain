@@ -68,6 +68,7 @@ pub fn start(app: AppHandle, root: PathBuf) -> anyhow::Result<Handle> {
             let Ok(events) = batch else { continue };
             let mut changed: BTreeSet<String> = BTreeSet::new();
             let mut agent_hit = false;
+            let mut order_hit = false;
             for e in events {
                 let Some(rel) = rel_path(&root, &e.path) else { continue };
                 if rel.is_empty() {
@@ -78,6 +79,10 @@ pub fn start(app: AppHandle, root: PathBuf) -> anyhow::Result<Handle> {
                 if rel.starts_with('.') {
                     if rel == format!(".brain/{AGENT_EVENTS}") {
                         agent_hit = true;
+                    }
+                    // Thứ tự sắp tay đổi (git pull, MCP, hoặc chính app) → UI nạp lại.
+                    if rel == format!(".brain/{}", vault_core::order::ORDER_FILE) {
+                        order_hit = true;
                     }
                     continue;
                 }
@@ -90,6 +95,9 @@ pub fn start(app: AppHandle, root: PathBuf) -> anyhow::Result<Handle> {
             }
             if !changed.is_empty() {
                 on_vault_changed(&app, &root, changed);
+            }
+            if order_hit {
+                let _ = app.emit("tree-order-changed", ());
             }
         }
     });

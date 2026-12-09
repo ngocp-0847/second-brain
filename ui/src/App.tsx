@@ -98,10 +98,19 @@ import {
 } from "./icons";
 import { ContextMenu, type MenuAnchor, type MenuItem } from "./menu";
 import { Crumbs, SplitPane } from "./pane";
-import { DragGhost, setDirDropHandler } from "./dnd";
-import { parentDir, Tree, type TreeEditing, type TreeFile } from "./tree";
+import { DragGhost, setDirDropHandler, setSlotDropHandler } from "./dnd";
+import { parentDir, Tree, type TreeApi, type TreeEditing, type TreeFile } from "./tree";
 import { buildRelIndex } from "./relations";
-import { isTreeSort, TREE_SORTS, type FileTimes, type TreeSort } from "./treesort";
+import {
+  isTimedSort,
+  isTreeSort,
+  orderEntry,
+  reorderEntries,
+  TREE_SORTS,
+  type FileTimes,
+  type TreeOrder,
+  type TreeSort,
+} from "./treesort";
 import { forgetImagePaths, isImagePath } from "./assets";
 import { PanelResizer, persistedWidth } from "./panelresize";
 import { ImageView } from "./imageview";
@@ -248,6 +257,9 @@ export default function App() {
   const [closedDirs, setClosedDirs] = createSignal<Set<string>>(new Set());
   // Thứ tự sắp của file explorer (nút sort kiểu Obsidian) — lưu theo từng vault.
   const [treeSort, setTreeSort] = createSignal<TreeSort>("name-asc");
+  /** Thứ tự sắp tay (`.brain/order.json`), cập nhật lạc quan khi kéo-thả. */
+  const [treeOrder, setTreeOrder] = createSignal<TreeOrder>({});
+  let treeApi: TreeApi | undefined;
   // mtime/ctime đọc từ đĩa; chỉ nạp khi đang sort theo thời gian.
   const [fileTimes, setFileTimes] = createSignal<FileTimes>({});
   // Xem sidebar dạng danh sách phẳng (mọi file, không folder) — lưu theo vault.
@@ -1362,7 +1374,7 @@ export default function App() {
   );
   const relationsOf = (p: string) => relIndex().get(p) ?? [];
 
-  const timedSort = () => !treeSort().startsWith("name");
+  const timedSort = () => isTimedSort(treeSort());
 
   /** Đọc lại mtime/ctime của mọi file trong cây (chỉ khi đang sort theo thời gian). */
   const reloadTimes = async () => {
@@ -1611,10 +1623,10 @@ export default function App() {
 
   /** Di chuyển file sang folder khác ("" = gốc vault). Note đi qua `renameNote`
    *  để wikilink được rewrite; canvas không nằm trong link graph nên `renameFile`. */
-  const doMoveFile = async (path: string, dir: string) => {
+  const doMoveFile = async (path: string, dir: string): Promise<boolean> => {
     const name = path.split("/").pop()!;
     const to = dir ? `${dir}/${name}` : name;
-    if (to === path) return;
+    if (to === path) return true;
     try {
       editor.flush();
       if (isPlainFile(path)) {
@@ -1635,19 +1647,167 @@ export default function App() {
         say(`Đã di chuyển, rewrite ${n} link trỏ tới`);
       }
       void retargetBookmark(path, to);
+      return true;
     } catch (e) {
       say(String(e));
+      return false;
+    }
+  };
+
+  /** Di chuyển cả folder vào folder khác ("" = gốc vault) — kéo-thả folder. */
+  const doMoveDir = async (path: string, dir: string): Promise<boolean> => {
+    const name = path.split("/").pop()!;
+    const to = dir ? `${dir}/${name}` : name;
+    if (to === path) return true;
+    if (dir === path || dir.startsWith(`${path}/`)) return false;
+    const moved = (p: string | null) =>
+      p && (p === path || p.startsWith(`${path}/`)) ? to + p.slice(path.length) : null;
+    try {
+      editor.flush();
+      await api.renameFolder(path, to);
+      applyInfo(await api.refresh());
+      await reloadFiles();
+      // Tab, pane phụ, bookmark và trạng thái đóng/mở đi theo folder.
+      for (const t of tabs()) {
+        const np = moved(t.path);
+        if (np && t.path) retargetTabs(t.path, np);
+      }
+      const sp = moved(splitPath());
+      if (sp) setSplitPath(sp);
+      if (bookmarks().some((b) => moved(b.path)))
+        void putBookmarks(bookmarks().map((b) => ({ ...b, path: moved(b.path) ?? b.path })));
+      setClosedDirs((prev) => new Set([...prev].map((d) => moved(d) ?? d)));
+      const cur = moved(current());
+      if (cur) {
+        currentPath = null;
+        await openNote(cur);
+      }
+      if (canvasPath() && moved(canvasPath())) openCanvas(moved(canvasPath())!);
+      if (imagePath() && moved(imagePath())) openImage(moved(imagePath())!);
+      say(`Đã di chuyển folder tới ${dir || "gốc vault"}`);
+      return true;
+    } catch (e) {
+      say(String(e));
+      return false;
     }
   };
 
   // Thả file vào folder trong sidebar → cùng một đường với menu "Di chuyển tới…".
   // Thả về đúng folder cũ thì bỏ qua, khỏi tốn một lần rewrite link.
-  setDirDropHandler((from, dir) => {
+  setDirDropHandler((from, dir, isDir) => {
+    if (isDir) return void doMoveDir(from, dir);
     // Kéo một file nằm trong vùng chọn nhiều → cả nhóm đi theo.
     const sel = selection();
     if (sel.length > 1 && sel.includes(from)) return void moveMany(sel, dir);
     if (parentDir(from) !== dir) void doMoveFile(from, dir);
   });
+
+  // ---- thứ tự sắp tay (kéo-thả trước/sau một dòng) ----
+
+  // Ghi xuống đĩa gộp theo nhịp: kéo liên tục / giữ Alt+↓ chỉ thành một lần ghi.
+  const orderPending = new Map<string, string[]>();
+  let orderTimer: ReturnType<typeof setTimeout> | undefined;
+  let orderBroken = false;
+
+  /** Nạp lại từ `.brain/order.json`. Bỏ qua khi còn thay đổi chưa ghi — bản trên
+   *  đĩa đang cũ hơn UI; lần ghi xong sẽ tự nạp lại. */
+  const reloadOrder = async () => {
+    const vault = root();
+    if (!vault || orderPending.size) return;
+    try {
+      const o = await api.treeOrderGet();
+      orderBroken = false;
+      if (root() === vault && !orderPending.size) setTreeOrder(o);
+    } catch (e) {
+      // File hỏng (vd. conflict git chưa giải): dùng A → Z, báo một lần, KHÔNG ghi đè.
+      if (!orderBroken) say(`Không đọc được thứ tự sắp tay: ${e}`);
+      orderBroken = true;
+      if (root() === vault) setTreeOrder({});
+    }
+  };
+
+  const flushOrder = async () => {
+    clearTimeout(orderTimer);
+    if (!orderPending.size) return;
+    const batch = Object.fromEntries(orderPending);
+    orderPending.clear();
+    try {
+      await api.treeOrderSet(batch);
+    } catch (e) {
+      say(`Không lưu được thứ tự: ${e}`);
+    }
+    await reloadOrder();
+  };
+
+  const setDirOrder = (dir: string, names: string[]) => {
+    setTreeOrder((o) => ({ ...o, [dir]: names }));
+    orderPending.set(dir, names);
+    clearTimeout(orderTimer);
+    orderTimer = setTimeout(() => void flushOrder(), 300);
+  };
+
+  /** Kéo để sắp khi đang ở kiểu sort khác: lấy thứ tự đang thấy làm gốc rồi
+   *  chuyển sang "Thủ công" — người dùng thấy đúng cái họ vừa xếp. */
+  const ensureManual = () => {
+    if (treeSort() === "manual") return;
+    setTreeSort("manual");
+    say("Đã chuyển sang sắp xếp thủ công (đổi lại ở nút sắp xếp)");
+  };
+
+  setSlotDropHandler(async (from, isDir, slot) => {
+    const entries = treeApi?.entriesOf(slot.dir);
+    if (!entries) return;
+    const sel = selection();
+    // Kéo một file trong vùng chọn nhiều → cả nhóm, giữ thứ tự đang hiện.
+    const moving = !isDir && sel.length > 1 && sel.includes(from) ? sel : [from];
+    if (moving.includes(slot.ref)) return;
+    for (const p of moving) {
+      if (parentDir(p) === slot.dir) continue;
+      const ok = isDir ? await doMoveDir(p, slot.dir) : await doMoveFile(p, slot.dir);
+      if (!ok) return;
+    }
+    if (moving.length > 1) clearSelection();
+    ensureManual();
+    const names = moving.map((p) => orderEntry(p, isDir));
+    setDirOrder(slot.dir, reorderEntries(entries, names, orderEntry(slot.ref, slot.refIsDir), slot.after));
+  });
+
+  /** Alt+↑ / Alt+↓: dời file đang mở lên/xuống một bậc trong folder của nó. */
+  const nudgeActive = (delta: -1 | 1) => {
+    const p = activePath();
+    if (!p || flatView()) return false;
+    const dir = parentDir(p);
+    const entries = treeApi?.entriesOf(dir);
+    const me = orderEntry(p, false);
+    const i = entries?.indexOf(me) ?? -1;
+    if (!entries || i < 0) return false;
+    const j = i + delta;
+    // Không vượt qua ranh giới folder/file (folder luôn đứng trước).
+    if (j < 0 || j >= entries.length || entries[j].endsWith("/")) return true;
+    ensureManual();
+    const next = [...entries];
+    [next[i], next[j]] = [next[j], next[i]];
+    setDirOrder(dir, next);
+    return true;
+  };
+
+  // Nạp thứ tự khi mở vault và mỗi khi tập file/folder đổi: đổi tên, di chuyển,
+  // xoá trong app đều sửa order.json ở backend trong cùng thao tác đó.
+  let orderRoot: string | null = null;
+  createEffect(() => {
+    const vault = root();
+    treeFiles();
+    dirs();
+    if (vault !== orderRoot) {
+      orderRoot = vault;
+      orderPending.clear();
+      clearTimeout(orderTimer);
+      orderBroken = false;
+      setTreeOrder({});
+    }
+    void reloadOrder();
+  });
+  onCleanup(() => void flushOrder());
 
   const moveFileTo = (path: string) => {
     setFolderQuery("");
@@ -2519,7 +2679,7 @@ export default function App() {
     let timesTimer: ReturnType<typeof setTimeout> | undefined;
     createEffect(() => {
       treeFiles();
-      const timed = !treeSort().startsWith("name");
+      const timed = isTimedSort(treeSort());
       clearTimeout(timesTimer);
       if (!root() || !timed) return;
       timesTimer = setTimeout(() => void reloadTimes(), 150);
@@ -2557,6 +2717,8 @@ export default function App() {
     const unlistenVault = listen<{ paths: string[] }>("vault-changed", (e) => {
       void externalChanged(e.payload.paths);
     });
+    // .brain/order.json đổi (git pull, MCP, hoặc chính lần ghi của app).
+    const unlistenOrder = listen("tree-order-changed", () => void reloadOrder());
     // Hook Stop của Claude Code (phiên trong terminal) vừa kết thúc một lượt.
     const unlistenAgent = listen<{ files: string[] }>("agent-turn", (e) => {
       const files = e.payload.files;
@@ -2569,6 +2731,7 @@ export default function App() {
       unlistenJanitor.then((f) => f());
       unlistenSkill.then((f) => f());
       unlistenVault.then((f) => f());
+      unlistenOrder.then((f) => f());
       unlistenAgent.then((f) => f());
     });
 
@@ -2618,6 +2781,15 @@ export default function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "t") {
         e.preventDefault();
         newTab();
+      } else if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        !typing &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown")
+      ) {
+        // Trong editor Alt+↑/↓ là "dời dòng" của CodeMirror — chỉ bắt khi không gõ.
+        if (nudgeActive(e.key === "ArrowUp" ? -1 : 1)) e.preventDefault();
       } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
         void go(e.key === "ArrowLeft" ? -1 : 1);
@@ -2758,7 +2930,7 @@ export default function App() {
           </Show>
         </div>
         <Show when={root()} fallback={<div class="tree-empty">Chưa mở vault</div>}>
-          <div class="tree-scroll">
+          <div class="tree-scroll" data-drag-scroll>
             <Show when={bookmarks().length > 0}>
               <details class="bookmarks" open={bmOpen()} onToggle={(e) => setBmOpen(e.currentTarget.open)}>
                 <summary class="tree-dir">
@@ -2816,6 +2988,8 @@ export default function App() {
               onToggleDir={toggleDir}
               onContextNote={fileContext}
               relations={relationsOf}
+              order={treeOrder()}
+              onApi={(a) => (treeApi = a)}
               onContextDir={(e, p) => openCtx(e, dirMenu(p))}
               onContextRoot={(e) => openCtx(e, rootMenu())}
             />
