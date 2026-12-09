@@ -948,6 +948,51 @@ const codeLineBegin = Decoration.line({ class: "cm-codeblock cm-codeblock-begin"
 const codeLineEnd = Decoration.line({ class: "cm-codeblock cm-codeblock-end" });
 const fenceMark = Decoration.mark({ class: "cm-code-fence" });
 
+/** Ảnh nằm GIỮA dòng (`text ![alt](url) text`) — dòng chỉ có ảnh thì
+ *  blockPreview đã thay bằng ImageWidget. Alt dạng `:tên:` là emoji dán từ
+ *  Slack → cao bằng dòng chữ. Ảnh lỗi thì hiện lại alt cho khỏi mất chữ. */
+class InlineImageWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+  ) {
+    super();
+  }
+  eq(other: InlineImageWidget) {
+    return other.src === this.src && other.alt === this.alt;
+  }
+  toDOM(view: EditorView) {
+    const img = document.createElement("img");
+    const emoji = /^:[\w+-]+:$/.test(this.alt);
+    img.className = emoji ? "cm-inline-img cm-inline-emoji" : "cm-inline-img";
+    img.alt = this.alt;
+    img.title = this.alt || this.src;
+    const fallback = () => {
+      const s = document.createElement("span");
+      s.className = "cm-inline-img-alt";
+      s.textContent = this.alt || this.src;
+      img.replaceWith(s);
+    };
+    img.addEventListener("error", fallback);
+    resolveImageSrc(this.src, notePathOf.get(view)?.() ?? null)
+      .then((s) => {
+        img.src = s;
+      })
+      .catch(fallback);
+    return img;
+  }
+  ignoreEvent(e: Event) {
+    return e.type !== "mousedown";
+  }
+}
+
+/** `[chữ](url)` / URL trần → mark tô màu link; Ctrl+Click mở (xem mousedown). */
+const mdLinkMark = (href: string) =>
+  Decoration.mark({
+    class: "cm-md-link",
+    attributes: { "data-href": href, title: `${href}\nCtrl+Click để mở` },
+  });
+
 const hrDeco = Decoration.replace({ widget: new HrWidget() });
 const bulletDeco = Decoration.replace({ widget: new BulletWidget() });
 
@@ -1011,6 +1056,55 @@ function buildLivePreview(view: EditorView): DecorationSet {
             if (closed && lastLine.to > lastLine.from) decos.push(hideMark.range(lastLine.from, lastLine.to));
           }
           return false;
+        }
+        // Link markdown kiểu Obsidian: ngoài dòng đang sửa thì ẩn `[`, `](url)`,
+        // chỉ còn chữ tô màu link; ảnh giữa dòng render thành <img>; URL trần /
+        // <url> tô màu link. Đặt con trỏ vào dòng là hiện lại nguyên văn.
+        if (name === "Link" || name === "Image" || name === "Autolink" || name === "URL") {
+          if (node.from < fmEnd || inReplaced(node.from, node.to)) return false;
+          const doc = state.doc;
+          const l0 = doc.lineAt(node.from).number;
+          const l1 = doc.lineAt(node.to).number;
+          for (let n = l0; n <= l1; n++) if (activeLines.has(n)) return;
+          const n = node.node;
+          if (name === "URL") {
+            // URL con của Link/Image/Autolink do node cha lo.
+            const p = n.parent?.name;
+            if (p === "Link" || p === "Image" || p === "Autolink" || p === "LinkReference") return;
+            const raw = state.sliceDoc(node.from, node.to);
+            const href = /^www\./i.test(raw) ? `https://${raw}` : raw;
+            decos.push(mdLinkMark(href).range(node.from, node.to));
+            return;
+          }
+          const url = n.getChild("URL");
+          if (!url) return; // [chữ] / [chữ][ref]: không có đích → để nguyên
+          let href = state.sliceDoc(url.from, url.to);
+          if (href.startsWith("<") && href.endsWith(">")) href = href.slice(1, -1);
+          if (name === "Autolink") {
+            decos.push(hideMark.range(node.from, url.from));
+            decos.push(mdLinkMark(href).range(url.from, url.to));
+            decos.push(hideMark.range(url.to, node.to));
+            return false;
+          }
+          const marks = n.getChildren("LinkMark");
+          if (marks.length < 2) return;
+          const textFrom = marks[0].to;
+          const textTo = marks[1].from;
+          // Decoration replace từ plugin không được vắt qua xuống dòng.
+          if (doc.lineAt(textTo).number !== l1) return;
+          if (name === "Image") {
+            if (l0 !== l1) return;
+            const alt = state.sliceDoc(textFrom, textTo);
+            decos.push(
+              Decoration.replace({ widget: new InlineImageWidget(href, alt) }).range(node.from, node.to),
+            );
+            return false;
+          }
+          if (textTo <= textFrom) return; // [](url): không có chữ để hiện
+          decos.push(hideMark.range(node.from, textFrom));
+          decos.push(mdLinkMark(href).range(textFrom, textTo));
+          decos.push(hideMark.range(textTo, node.to));
+          return; // đi tiếp vào con: **đậm** / ảnh trong chữ link vẫn render
         }
         if (
           name !== "HeaderMark" &&
@@ -1165,6 +1259,13 @@ const themeStyles = {
   },
   ".cm-wikilink": { color: "var(--accent)", cursor: "pointer" },
   ".cm-wikilink:hover": { textDecoration: "underline" },
+  // Chữ trong link có thể nằm trong span highlight khác (tags.url mờ, đậm…) →
+  // ép màu cả con, nếu không URL trần sẽ xám như văn bản phụ.
+  ".cm-md-link, .cm-md-link span": { color: "var(--link)", cursor: "pointer" },
+  ".cm-md-link:hover": { textDecoration: "underline" },
+  ".cm-inline-img": { maxWidth: "100%", verticalAlign: "middle" },
+  ".cm-inline-emoji": { height: "1.25em", width: "auto", verticalAlign: "-0.25em" },
+  ".cm-inline-img-alt": { color: "var(--fg-muted)" },
   // `---` đã render: một đường kẻ chạy hết bề ngang dòng.
   // Code block: khung xám thẳng hàng với cột chữ (margin = padding của dòng
   // thường), chữ mono 0.875em, dòng sít 1.5 — số đo của Obsidian.
@@ -1533,6 +1634,24 @@ export function createEditor(opts: EditorOpts): EditorHandle {
             if (target) {
               e.preventDefault();
               opts.onOpenLink(target);
+              return true;
+            }
+            const href = (e.target as HTMLElement).closest(".cm-md-link")?.getAttribute("data-href");
+            if (href) {
+              e.preventDefault();
+              if (/^[a-z][\w+.-]*:/i.test(href)) {
+                // Điều hướng thật sẽ đưa cả webview đi mất — mở cửa sổ ngoài.
+                window.open(href, "_blank");
+              } else {
+                // [chữ](note khác.md) → mở note trong vault như wikilink.
+                let t = href.split("#")[0];
+                try {
+                  t = decodeURIComponent(t);
+                } catch {
+                  // giữ nguyên nếu % không hợp lệ
+                }
+                if (t) opts.onOpenLink(t.replace(/\.md$/i, ""));
+              }
               return true;
             }
             return false;
