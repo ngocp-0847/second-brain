@@ -985,6 +985,18 @@ fn graph_data(state: State<AppState>) -> CmdResult<GraphData> {
 /// trả path tương đối đã chuẩn hóa dấu `/`, sắp xếp sẵn.
 fn list_by_ext(root: &std::path::Path, exts: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
+    walk_by_ext(root, exts, |rel, _| out.push(rel));
+    out.sort();
+    out
+}
+
+/// Duyệt file có đuôi nằm trong `exts` (bỏ thư mục hệ thống), gọi `f` với path
+/// tương đối đã chuẩn hóa `/` kèm entry — ai cần metadata thì tự đọc từ entry.
+fn walk_by_ext(
+    root: &std::path::Path,
+    exts: &[&str],
+    mut f: impl FnMut(String, &walkdir::DirEntry),
+) {
     for entry in walkdir::WalkDir::new(root)
         .into_iter()
         .filter_entry(|e| {
@@ -1004,12 +1016,35 @@ fn list_by_ext(root: &std::path::Path, exts: &[&str]) -> Vec<String> {
             .is_some_and(|x| exts.iter().any(|e| x.eq_ignore_ascii_case(e)));
         if ok {
             if let Ok(rel) = entry.path().strip_prefix(root) {
-                out.push(rel.to_string_lossy().replace('\\', "/"));
+                f(rel.to_string_lossy().replace('\\', "/"), &entry);
             }
         }
     }
-    out.sort();
-    out
+}
+
+/// Epoch mili-giây của một mốc thời gian file (None nếu hệ điều hành không có).
+fn epoch_ms(t: std::io::Result<std::time::SystemTime>) -> Option<i64> {
+    let d = t.ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(d.as_millis() as i64)
+}
+
+/// `path → [mtime, ctime]` (epoch ms) cho mọi file trong cây sidebar (note,
+/// canvas, ảnh) — để sắp "Modified time"/"Created time" như Obsidian. Đọc thẳng
+/// từ đĩa chứ không từ index: canvas/ảnh không có trong db, và db chỉ giữ mtime.
+/// FS không có birthtime (vài FS trên Linux) → ctime lùi về mtime.
+#[tauri::command]
+fn file_times(state: State<AppState>) -> CmdResult<HashMap<String, [i64; 2]>> {
+    let exts: Vec<&str> = ["md", "canvas"].into_iter().chain(IMAGE_EXTS).collect();
+    with_vault(&state, |v| {
+        let mut out = HashMap::new();
+        walk_by_ext(&v.root, &exts, |rel, entry| {
+            let Ok(meta) = entry.metadata() else { return };
+            let Some(m) = epoch_ms(meta.modified()) else { return };
+            let c = epoch_ms(meta.created()).unwrap_or(m);
+            out.insert(rel, [m, c]);
+        });
+        Ok(out)
+    })
 }
 
 #[tauri::command]
@@ -1123,6 +1158,7 @@ pub fn run() {
             graph_data,
             list_canvases,
             list_assets,
+            file_times,
             save_asset,
             import_asset,
             read_asset
@@ -1134,4 +1170,32 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("lỗi khởi động tauri");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walk_by_ext_lists_matching_files_with_times() {
+        let root = std::env::temp_dir().join(format!("sb-walk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Daily")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join("Daily/0912.md"), "x").unwrap();
+        std::fs::write(root.join("pic.PNG"), "x").unwrap();
+        std::fs::write(root.join("skip.txt"), "x").unwrap();
+        std::fs::write(root.join(".git/hidden.md"), "x").unwrap();
+
+        let mut seen = Vec::new();
+        walk_by_ext(&root, &["md", "png"], |rel, entry| {
+            let meta = entry.metadata().unwrap();
+            let m = epoch_ms(meta.modified()).unwrap();
+            assert!(m > 1_600_000_000_000, "mtime phải là epoch ms: {m}");
+            seen.push(rel);
+        });
+        seen.sort();
+        assert_eq!(seen, vec!["Daily/0912.md", "pic.PNG"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

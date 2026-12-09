@@ -44,16 +44,27 @@ export interface RelatedNote {
   reason: string;
 }
 
+/** Gọi sau mỗi lần app tự ghi file thành công. Watcher bỏ qua file app tự ghi,
+ *  nên đây là cách duy nhất để sidebar biết "vừa sửa" (sort theo ngày sửa). */
+let afterWrite: ((path: string) => void) | null = null;
+export const onAfterWrite = (f: ((path: string) => void) | null) => {
+  afterWrite = f;
+};
+const wrote = <T>(path: string) => (r: T) => {
+  afterWrite?.(path);
+  return r;
+};
+
 export const api = {
   openVault: (path: string) => invoke<VaultInfo>("open_vault", { path }),
   refresh: () => invoke<VaultInfo>("refresh"),
   readNote: (path: string) => invoke<string>("read_note", { path }),
   writeNote: (path: string, content: string) =>
-    invoke<null>("write_note", { path, content, withInfo: false }),
+    invoke<null>("write_note", { path, content, withInfo: false }).then(wrote(path)),
   /** Lưu + index đúng file đó. Trả VaultInfo khi overview đổi (note mới, title,
    *  link); chỉ sửa chữ trong thân note thì trả null — giữ nguyên state cũ. */
   writeNoteWithInfo: (path: string, content: string) =>
-    invoke<VaultInfo | null>("write_note", { path, content, withInfo: true }),
+    invoke<VaultInfo | null>("write_note", { path, content, withInfo: true }).then(wrote(path)),
   createNote: (path: string) => invoke<string>("create_note", { path }),
   createFolder: (path: string) => invoke<string>("create_folder", { path }),
   renameFolder: (from: string, to: string) =>
@@ -97,6 +108,8 @@ export const api = {
   listCanvases: () => invoke<string[]>("list_canvases"),
   /** Ảnh trong vault (không nằm trong index note) — sidebar hiện chung cây. */
   listAssets: () => invoke<string[]>("list_assets"),
+  /** path → [mtime, ctime] (epoch ms) của note/canvas/ảnh — cho sort theo thời gian. */
+  fileTimes: () => invoke<Record<string, [number, number]>>("file_times"),
   saveAsset: (name: string, dataBase64: string) =>
     invoke<string>("save_asset", { name, dataBase64 }),
   importAsset: (src: string) => invoke<string>("import_asset", { src }),

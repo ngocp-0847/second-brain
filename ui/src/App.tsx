@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import {
   api,
+  onAfterWrite,
   type AnswerDto,
   type Backlink,
   type JanitorReport,
@@ -38,6 +39,7 @@ import {
   IconBullets,
   IconCanvas,
   IconClose,
+  IconCollapseAll,
   IconCopy,
   IconCopyPath,
   IconDaily,
@@ -75,6 +77,7 @@ import {
   IconSend,
   IconSettings,
   IconShorten,
+  IconSort,
   IconSource,
   IconSplitDown,
   IconSplitRight,
@@ -95,6 +98,7 @@ import { ContextMenu, type MenuAnchor, type MenuItem } from "./menu";
 import { Crumbs, SplitPane } from "./pane";
 import { DragGhost, setDirDropHandler } from "./dnd";
 import { parentDir, Tree, type TreeEditing, type TreeFile } from "./tree";
+import { isTreeSort, TREE_SORTS, type FileTimes, type TreeSort } from "./treesort";
 import { isImagePath } from "./assets";
 import { ImageView } from "./imageview";
 import {
@@ -235,6 +239,10 @@ export default function App() {
 
   // Folder bị thu gọn trong tree + modal chuyển vault (🗂).
   const [closedDirs, setClosedDirs] = createSignal<Set<string>>(new Set());
+  // Thứ tự sắp của file explorer (nút sort kiểu Obsidian) — lưu theo từng vault.
+  const [treeSort, setTreeSort] = createSignal<TreeSort>("name-asc");
+  // mtime/ctime đọc từ đĩa; chỉ nạp khi đang sort theo thời gian.
+  const [fileTimes, setFileTimes] = createSignal<FileTimes>({});
   const [vaultOpen, setVaultOpen] = createSignal(false);
   // Chặn effect ghi workspace trong lúc đang khôi phục (tránh đè state vừa đọc lên).
   const [restoring, setRestoring] = createSignal(false);
@@ -532,6 +540,9 @@ export default function App() {
    *  effect ghi workspace sẽ chạy với tab của vault cũ và đè mất bản đã lưu. */
   const restoreWorkspace = async (vault: string) => {
     const ws = getWorkspace(vault);
+    // Sort là lựa chọn của vault, không phụ thuộc tab nào còn sống.
+    const savedSort = ws?.sort;
+    setTreeSort(isTreeSort(savedSort) ? savedSort : "name-asc");
     if (!ws?.tabs.length) {
       resetWorkspace();
       return;
@@ -1216,6 +1227,54 @@ export default function App() {
     ...assets().map((p) => ({ path: p, title: fileLabel(p), mtime: 0, image: true })),
   ]);
 
+  const timedSort = () => !treeSort().startsWith("name");
+
+  /** Đọc lại mtime/ctime của mọi file trong cây (chỉ khi đang sort theo thời gian). */
+  const reloadTimes = async () => {
+    const vault = root();
+    if (!vault || !timedSort()) return;
+    const t = await api.fileTimes().catch(() => null);
+    // Đổi vault giữa chừng thì bỏ kết quả của vault cũ.
+    if (t && root() === vault) setFileTimes(t);
+  };
+
+  /** App vừa ghi `path` → mtime = bây giờ. Chỉ phát signal (dựng lại cây) khi
+   *  thứ tự thật sự đổi: file đã mới nhất trong folder của nó thì sửa tại chỗ,
+   *  để autosave lúc gõ không bắt cả cây render lại mỗi nhịp. */
+  const touchTime = (path: string) => {
+    if (!timedSort()) return;
+    const times = fileTimes();
+    const now = Date.now();
+    const cur = times[path];
+    if (cur) {
+      const dir = parentDir(path);
+      const newest = Object.entries(times).every(
+        ([p, v]) => p === path || v[0] <= cur[0] || parentDir(p) !== dir,
+      );
+      if (newest || treeSort().startsWith("ctime")) {
+        cur[0] = now;
+        return;
+      }
+    }
+    setFileTimes({ ...times, [path]: [now, cur?.[1] ?? now] });
+  };
+
+  /** Nút sort của sidebar: 6 lựa chọn như Obsidian, nhóm theo tên / ngày sửa / ngày tạo. */
+  const sortMenu = (): MenuItem[] =>
+    TREE_SORTS.flatMap((s, i) => [
+      ...(i > 0 && i % 2 === 0 ? [{ label: "", separator: true }] : []),
+      {
+        label: s.label,
+        checked: treeSort() === s.value,
+        onSelect: () => setTreeSort(s.value),
+      },
+    ]);
+
+  /** Thu gọn hết folder; tất cả đã thu gọn thì bung hết ra (như nút của Obsidian). */
+  const allCollapsed = () => dirs().length > 0 && dirs().every((d) => closedDirs().has(d));
+  const toggleCollapseAll = () =>
+    setClosedDirs(allCollapsed() ? new Set<string>() : new Set(dirs()));
+
   /** Mở đúng loại view theo đuôi file (bookmark, cửa sổ rời, sau khi move…). */
   /** Obsidian: bấm file đang mở ở tab khác thì nhảy sang tab đó, không mở trùng. */
   const focusTabWith = (p: string) => {
@@ -1895,6 +1954,8 @@ export default function App() {
     try {
       applyInfo(await api.refresh());
       await reloadFiles();
+      // Sửa nội dung từ ngoài không đổi tập file → effect không tự nạp lại times.
+      void reloadTimes();
     } catch (e) {
       say(String(e));
     }
@@ -2291,6 +2352,7 @@ export default function App() {
       const ts = tabs();
       const active = activeId();
       const closed = closedDirs();
+      const sort = treeSort();
       // Cửa sổ note rời chỉ có đúng 1 tab — để nó ghi thì bộ tab của cửa sổ
       // chính bị xóa sạch ngay khi mở.
       if (!vault || restoring() || SOLO_NOTE) return;
@@ -2300,8 +2362,29 @@ export default function App() {
         pinned: t.pinned,
       }));
       const idx = Math.max(0, ts.findIndex((t) => t.id === active));
-      void saveWorkspace(vault, { tabs: persisted, activeIndex: idx, closedDirs: [...closed] });
+      void saveWorkspace(vault, {
+        tabs: persisted,
+        activeIndex: idx,
+        closedDirs: [...closed],
+        sort,
+      });
     });
+
+    // Sort theo thời gian: nạp mtime/ctime từ đĩa mỗi khi tập file trong cây
+    // đổi (note mới, đổi tên, dán ảnh…) — gộp các đợt đổi dồn dập bằng debounce.
+    // Sort theo tên thì không cần, khỏi walk vault.
+    let timesTimer: ReturnType<typeof setTimeout> | undefined;
+    createEffect(() => {
+      treeFiles();
+      const timed = !treeSort().startsWith("name");
+      clearTimeout(timesTimer);
+      if (!root() || !timed) return;
+      timesTimer = setTimeout(() => void reloadTimes(), 150);
+    });
+    onCleanup(() => clearTimeout(timesTimer));
+    // File app tự ghi (watcher bỏ qua) → cập nhật mtime tại chỗ cho cây xếp lại.
+    onAfterWrite(touchTime);
+    onCleanup(() => onAfterWrite(null));
 
     const unlistenJanitor = listen<JanitorReport>("janitor-report-ready", (e) => {
       setJanitorReport(e.payload);
@@ -2451,6 +2534,22 @@ export default function App() {
           >
             <IconReindex />
           </button>
+          <button
+            title={`Sắp xếp: ${TREE_SORTS.find((s) => s.value === treeSort())?.label}`}
+            classList={{ "is-active": treeSort() !== "name-asc" }}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setCtxMenu({ x: r.left, y: r.bottom + 4, items: sortMenu() });
+            }}
+          >
+            <IconSort />
+          </button>
+          <button
+            title={allCollapsed() ? "Bung tất cả folder" : "Thu gọn tất cả folder"}
+            onClick={toggleCollapseAll}
+          >
+            <IconCollapseAll />
+          </button>
         </div>
         <Show when={root()} fallback={<div class="tree-empty">Chưa mở vault</div>}>
           <div class="tree-scroll">
@@ -2490,6 +2589,8 @@ export default function App() {
               current={activePath()}
               editing={treeEditing()}
               closedDirs={closedDirs()}
+              sort={treeSort()}
+              times={fileTimes()}
               onOpen={(p) => void openByPath(p)}
               onOpenNewTab={(p) => void openInNewTab(p)}
               onRename={finishTreeRename}

@@ -19,6 +19,8 @@ export interface Workspace {
   /** Folder bị thu gọn. Lưu "đã đóng" chứ không phải "đang mở" để folder mới
    *  vẫn mặc định bung ra, đúng hành vi <details open> hiện tại. */
   closedDirs: string[];
+  /** Thứ tự sắp của file explorer (TreeSort). Thiếu = tên A → Z. */
+  sort?: string;
 }
 
 export interface Bookmark {
