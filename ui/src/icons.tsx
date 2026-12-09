@@ -30,6 +30,7 @@ export {
   ChevronRight as IconDirArrow,
   ArrowUpNarrowWide as IconSort,
   ChevronsDownUp as IconCollapseAll,
+  Rows3 as IconFlatList,
   // ---- tab bar ----
   X as IconClose,
   Plus as IconAdd,

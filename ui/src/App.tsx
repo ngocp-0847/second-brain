@@ -41,6 +41,7 @@ import {
   IconClose,
   IconCollapseAll,
   IconCopy,
+  IconFlatList,
   IconCopyPath,
   IconDaily,
   IconDark,
@@ -243,6 +244,13 @@ export default function App() {
   const [treeSort, setTreeSort] = createSignal<TreeSort>("name-asc");
   // mtime/ctime đọc từ đĩa; chỉ nạp khi đang sort theo thời gian.
   const [fileTimes, setFileTimes] = createSignal<FileTimes>({});
+  // Xem sidebar dạng danh sách phẳng (mọi file, không folder) — lưu theo vault.
+  const [flatView, setFlatView] = createSignal(false);
+  // Folder của lần tạo note gần nhất: Ctrl+N / nút "Note mới" tạo vào đây.
+  const [lastNoteDir, setLastNoteDir] = createSignal("");
+  // Chọn nhiều file trong sidebar (Shift+click) + điểm neo của dải chọn.
+  const [selected, setSelected] = createSignal<Set<string>>(new Set());
+  const [selAnchor, setSelAnchor] = createSignal<string | null>(null);
   const [vaultOpen, setVaultOpen] = createSignal(false);
   // Chặn effect ghi workspace trong lúc đang khôi phục (tránh đè state vừa đọc lên).
   const [restoring, setRestoring] = createSignal(false);
@@ -543,6 +551,10 @@ export default function App() {
     // Sort là lựa chọn của vault, không phụ thuộc tab nào còn sống.
     const savedSort = ws?.sort;
     setTreeSort(isTreeSort(savedSort) ? savedSort : "name-asc");
+    setFlatView(!!ws?.flat);
+    setLastNoteDir(ws?.newNoteDir ?? "");
+    setSelected(new Set<string>());
+    setSelAnchor(null);
     if (!ws?.tabs.length) {
       resetWorkspace();
       return;
@@ -1020,6 +1032,8 @@ export default function App() {
     const at = dir ? `${dir}/${untitledName(taken)}` : untitledName(taken);
     try {
       const rel = await api.createNote(at);
+      // Nhớ folder này: lần sau Ctrl+N / nút "Note mới" tạo tiếp vào đây.
+      setLastNoteDir(dir);
       applyInfo(await api.refresh());
       await openNote(rel);
       setTreeEditing({ path: rel, kind: "note" });
@@ -1027,7 +1041,14 @@ export default function App() {
       say(String(e));
     }
   };
-  const newNote = () => newNoteIn();
+  /** Folder Ctrl+N sẽ tạo vào: folder của lần tạo note gần nhất, còn tồn tại
+   *  (đã bị xoá / đổi tên thì về gốc vault). */
+  const newNoteDir = () => {
+    const d = lastNoteDir();
+    return d && dirs().includes(d) ? d : "";
+  };
+  /** Ctrl+N, nút "Note mới" — không gọi từ một folder cụ thể. */
+  const newNote = () => newNoteIn(newNoteDir());
 
   /** Tạo folder con của `dir` ("" = gốc vault) với tên Untitled rồi đặt tên inline. */
   const newFolderIn = async (dir = "") => {
@@ -1037,6 +1058,8 @@ export default function App() {
     try {
       const rel = await api.createFolder(at);
       applyInfo(await api.refresh());
+      // Chế độ phẳng không hiện folder → không có chỗ đặt tên inline; về dạng cây.
+      setFlatView(false);
       setTreeEditing({ path: rel, kind: "dir" });
     } catch (e) {
       say(String(e));
@@ -1110,25 +1133,8 @@ export default function App() {
       },
       async () => {
         try {
-          await api.trashNote(path);
-          retargetTabs(path, null);
-          void dropBookmark(path);
-          if (isPlainFile(path)) {
-            await reloadFiles();
-            if (canvasPath() === path) {
-              setCanvasPath(null);
-              setView("editor");
-            }
-            if (imagePath() === path) {
-              setImagePath(null);
-              setView("editor");
-            }
-          } else if (current() === path) {
-            // Chỉ dọn editor khi xóa đúng note đang mở; xóa note khác giữ nguyên.
-            currentPath = null;
-            setCurrent(null);
-            editor.setContent("");
-          }
+          await trashOne(path);
+          if (isPlainFile(path)) await reloadFiles();
           applyInfo(await api.refresh());
           say("Đã chuyển vào thùng rác");
         } catch (e) {
@@ -1136,6 +1142,116 @@ export default function App() {
         }
       },
     );
+  };
+
+  /** Chuyển một file vào thùng rác rồi gỡ nó khỏi tab/bookmark/view đang mở.
+   *  Không refresh — người gọi tự làm một lần (xóa hàng loạt khỏi refresh N lần). */
+  const trashOne = async (path: string) => {
+    await api.trashNote(path);
+    retargetTabs(path, null);
+    await dropBookmark(path);
+    if (canvasPath() === path) {
+      setCanvasPath(null);
+      setView("editor");
+    }
+    if (imagePath() === path) {
+      setImagePath(null);
+      setView("editor");
+    }
+    if (!isPlainFile(path) && current() === path) {
+      // Chỉ dọn editor khi xóa đúng note đang mở; xóa note khác giữ nguyên.
+      currentPath = null;
+      setCurrent(null);
+      editor.setContent("");
+    }
+  };
+
+  // ---- Chọn nhiều file trong sidebar (Shift+click) ----
+
+  /** Vùng chọn, bỏ path đã không còn (vừa xoá / đổi tên ở chỗ khác). */
+  const selection = () => {
+    const live = new Set(treeFiles().map((f) => f.path));
+    return [...selected()].filter((p) => live.has(p));
+  };
+  const clearSelection = () => {
+    if (selected().size) setSelected(new Set<string>());
+  };
+
+  const trashMany = (paths: string[]) => {
+    const names = paths.map((p) => p.split("/").pop()!);
+    askConfirm(
+      {
+        title: `Xóa ${paths.length} file`,
+        message: `Bạn có chắc muốn xóa ${paths.length} file đã chọn?`,
+        detail:
+          `${names.slice(0, 6).join(", ")}${names.length > 6 ? `, … (+${names.length - 6})` : ""}` +
+          " — sẽ được chuyển vào thùng rác của vault (.brain/trash).",
+        confirmLabel: `Xóa ${paths.length} file`,
+      },
+      async () => {
+        editor.flush();
+        let ok = 0;
+        for (const p of paths) {
+          try {
+            await trashOne(p);
+            ok++;
+          } catch (e) {
+            say(String(e));
+          }
+        }
+        clearSelection();
+        await reloadFiles();
+        applyInfo(await api.refresh());
+        say(`Đã chuyển ${ok}/${paths.length} file vào thùng rác`);
+      },
+    );
+  };
+
+  /** Di chuyển cả nhóm (bỏ qua file đã nằm sẵn trong folder đích). */
+  const moveMany = async (paths: string[], dir: string) => {
+    const todo = paths.filter((p) => parentDir(p) !== dir);
+    for (const p of todo) await doMoveFile(p, dir);
+    clearSelection();
+    say(`Đã di chuyển ${todo.length} file tới ${dir || "gốc vault"}`);
+  };
+
+  const moveManyTo = (paths: string[]) => {
+    setFolderQuery("");
+    setFolderPick({
+      title: `Di chuyển ${paths.length} file tới…`,
+      onOk: (dir) => void moveMany(paths, dir),
+    });
+  };
+
+  /** Menu chuột phải khi bấm vào một file đang nằm trong vùng chọn nhiều. */
+  const bulkMenu = (paths: string[]): MenuItem[] => [
+    {
+      label: `Mở ${paths.length} file trong tab mới`,
+      icon: IconOpenNewTab,
+      onSelect: async () => {
+        for (const p of paths) await openInNewTab(p);
+      },
+    },
+    { label: `Di chuyển ${paths.length} file tới…`, icon: IconMove, onSelect: () => moveManyTo(paths) },
+    { separator: true, label: "" },
+    { label: "Bỏ chọn", shortcut: "Esc", onSelect: clearSelection },
+    { separator: true, label: "" },
+    {
+      label: `Xóa ${paths.length} file`,
+      icon: IconTrash,
+      danger: true,
+      shortcut: "Del",
+      onSelect: () => trashMany(paths),
+    },
+  ];
+
+  /** Chuột phải lên một file: thuộc vùng chọn nhiều → menu hàng loạt, không thì
+   *  bỏ vùng chọn và hiện menu của riêng file đó. */
+  const fileContext = (e: MouseEvent, path: string) => {
+    const sel = selection();
+    if (sel.length > 1 && sel.includes(path)) return openCtx(e, bulkMenu(sel));
+    clearSelection();
+    openCtx(e, fileMenu(path));
   };
 
   const trashFolderAt = (path: string) => {
@@ -1508,6 +1624,9 @@ export default function App() {
   // Thả file vào folder trong sidebar → cùng một đường với menu "Di chuyển tới…".
   // Thả về đúng folder cũ thì bỏ qua, khỏi tốn một lần rewrite link.
   setDirDropHandler((from, dir) => {
+    // Kéo một file nằm trong vùng chọn nhiều → cả nhóm đi theo.
+    const sel = selection();
+    if (sel.length > 1 && sel.includes(from)) return void moveMany(sel, dir);
     if (parentDir(from) !== dir) void doMoveFile(from, dir);
   });
 
@@ -2353,6 +2472,8 @@ export default function App() {
       const active = activeId();
       const closed = closedDirs();
       const sort = treeSort();
+      const flat = flatView();
+      const newNoteDir = lastNoteDir();
       // Cửa sổ note rời chỉ có đúng 1 tab — để nó ghi thì bộ tab của cửa sổ
       // chính bị xóa sạch ngay khi mở.
       if (!vault || restoring() || SOLO_NOTE) return;
@@ -2367,6 +2488,8 @@ export default function App() {
         activeIndex: idx,
         closedDirs: [...closed],
         sort,
+        flat,
+        newNoteDir,
       });
     });
 
@@ -2419,6 +2542,25 @@ export default function App() {
     if (pref) api.setLlmPref(pref).catch(() => {});
 
     const onKey = (e: KeyboardEvent) => {
+      // Vùng chọn nhiều ở sidebar: Esc bỏ chọn, Delete xóa cả nhóm — trừ khi đang
+      // gõ ở ô nhập / editor (Delete khi đó là xóa chữ).
+      const el = document.activeElement as HTMLElement | null;
+      const typing =
+        el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || !!el?.isContentEditable;
+      if (selected().size && !typing && !e.ctrlKey && !e.altKey) {
+        if (e.key === "Escape") {
+          clearSelection();
+          return;
+        }
+        if (e.key === "Delete") {
+          const sel = selection();
+          if (sel.length) {
+            e.preventDefault();
+            trashMany(sel);
+            return;
+          }
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && ["k", "o", "p"].includes(e.key.toLowerCase())) {
         e.preventDefault();
         setOmniOpen(true);
@@ -2522,7 +2664,12 @@ export default function App() {
           <IconVaultSwitch class="vault-switch-arrow" />
         </button>
         <div class="sidebar-head">
-          <button title="Note mới (Ctrl+N)" onClick={newNote}><IconNewNote /></button>
+          <button
+            title={`Note mới trong ${newNoteDir() ? `"${newNoteDir()}"` : "gốc vault"} (Ctrl+N)`}
+            onClick={newNote}
+          >
+            <IconNewNote />
+          </button>
           <button title="Folder mới" onClick={newFolder}><IconNewFolder /></button>
           <button
             title="Re-index"
@@ -2545,11 +2692,23 @@ export default function App() {
             <IconSort />
           </button>
           <button
-            title={allCollapsed() ? "Bung tất cả folder" : "Thu gọn tất cả folder"}
-            onClick={toggleCollapseAll}
+            title={flatView() ? "Xem dạng cây thư mục" : "Xem dạng danh sách phẳng (mọi note, không folder)"}
+            classList={{ "is-active": flatView() }}
+            onClick={() => {
+              clearSelection();
+              setFlatView(!flatView());
+            }}
           >
-            <IconCollapseAll />
+            {flatView() ? <IconTree /> : <IconFlatList />}
           </button>
+          <Show when={!flatView()}>
+            <button
+              title={allCollapsed() ? "Bung tất cả folder" : "Thu gọn tất cả folder"}
+              onClick={toggleCollapseAll}
+            >
+              <IconCollapseAll />
+            </button>
+          </Show>
         </div>
         <Show when={root()} fallback={<div class="tree-empty">Chưa mở vault</div>}>
           <div class="tree-scroll">
@@ -2591,11 +2750,24 @@ export default function App() {
               closedDirs={closedDirs()}
               sort={treeSort()}
               times={fileTimes()}
-              onOpen={(p) => void openByPath(p)}
-              onOpenNewTab={(p) => void openInNewTab(p)}
+              flat={flatView()}
+              selected={selected()}
+              anchor={selAnchor() ?? activePath()}
+              onSelect={(ps) => setSelected(new Set(ps))}
+              onOpen={(p) => {
+                // Bấm thường: bỏ vùng chọn, file này thành neo cho Shift+click kế tiếp.
+                clearSelection();
+                setSelAnchor(p);
+                void openByPath(p);
+              }}
+              onOpenNewTab={(p) => {
+                clearSelection();
+                setSelAnchor(p);
+                void openInNewTab(p);
+              }}
               onRename={finishTreeRename}
               onToggleDir={toggleDir}
-              onContextNote={(e, p) => openCtx(e, fileMenu(p))}
+              onContextNote={fileContext}
               onContextDir={(e, p) => openCtx(e, dirMenu(p))}
               onContextRoot={(e) => openCtx(e, rootMenu())}
             />

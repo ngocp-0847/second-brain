@@ -332,6 +332,40 @@ details[open] > .tree-dir .tree-dir-arrow {
   color: var(--accent-strong);
 }
 
+/* Vùng chọn nhiều (Shift+click): nền accent + vạch trái, khác .active (file
+ * đang mở) để nhìn ra cả nhóm sắp bị xóa / di chuyển. Đặt trước .dragging. */
+.tree-file.selected {
+  background: var(--accent-bg-hover);
+  color: var(--fg-strong);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Chế độ phẳng: tên file bên trái, folder cha mờ bên phải; cả hai tự cắt "…". */
+.tree-flat .tree-file {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-sm);
+}
+
+.tree-flat .tree-file-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-file-dir {
+  margin-left: auto;
+  flex: 0 10 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+
 /* Dòng đang bị kéo: tô đậm hơn .active và viền gạch để đọc ra "chỗ này đã được
  * nhấc lên", nội dung thật thì đang nằm trên bóng theo con trỏ. Đặt sau .active
  * nên thắng khi file đang kéo cũng là file đang mở. */
