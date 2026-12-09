@@ -103,6 +103,7 @@ import { parentDir, Tree, type TreeEditing, type TreeFile } from "./tree";
 import { buildRelIndex } from "./relations";
 import { isTreeSort, TREE_SORTS, type FileTimes, type TreeSort } from "./treesort";
 import { forgetImagePaths, isImagePath } from "./assets";
+import { PanelResizer, persistedWidth } from "./panelresize";
 import { ImageView } from "./imageview";
 import {
   forgetVault,
@@ -187,6 +188,9 @@ export default function App() {
   const [treeEditing, setTreeEditing] = createSignal<TreeEditing | null>(null);
   const [stats, setStats] = createSignal<Stats | null>(null);
   const [current, setCurrent] = createSignal<string | null>(null);
+  // Độ rộng sidebar trái và panel Agent — kéo mép để đổi, nhớ giữa các lần mở app.
+  const sideWidth = persistedWidth("sb.sidebarWidth", 230, 170, 640);
+  const chatWidth = persistedWidth("sb.chatWidth", 320, 260, 960);
   const [backlinks, setBacklinks] = createSignal<Backlink[]>([]);
   const [related, setRelated] = createSignal<RelatedNote[]>([]);
   const [mentions, setMentions] = createSignal<SearchHit[]>([]);
@@ -2658,7 +2662,11 @@ export default function App() {
   });
 
   return (
-    <div class="app" classList={{ "chat-open": chatOpen(), "right-closed": !rightOpen() }}>
+    <div
+      class="app"
+      classList={{ "chat-open": chatOpen(), "right-closed": !rightOpen() }}
+      style={{ "--sidebar-w": `${sideWidth.get()}px`, "--chat-w": `${chatWidth.get()}px` }}
+    >
       <nav class="ribbon">
         <button title="Tìm hoặc tạo note (Ctrl+K / Ctrl+O)" onClick={() => { setOmniOpen(true); setOmniQuery(""); setAnswer(null); queueMicrotask(() => omniInput?.focus()); }}><IconSearch /></button>
         <button title="Hỏi đáp vault" onClick={() => { setOmniOpen(true); setOmniQuery("? "); setAnswer(null); queueMicrotask(() => omniInput?.focus()); }}><IconAsk /></button>
@@ -2681,6 +2689,7 @@ export default function App() {
       </nav>
 
       <aside class="sidebar">
+        <PanelResizer edge="right" width={sideWidth} label="sidebar" />
         {/* Nút chuyển vault nằm ngay đầu sidebar: icon Library dưới ribbon quá kín,
             người dùng không tìm ra. Ở đây nó mang luôn tên vault đang mở. */}
         <button
@@ -3442,6 +3451,7 @@ export default function App() {
         onVaultChanged={vaultChanged}
         onClose={toggleChat}
         onOpenNote={(p) => void openByPath(p)}
+        resizer={<PanelResizer edge="left" width={chatWidth} label="panel Agent" />}
       />
 
       <footer class="statusbar">
