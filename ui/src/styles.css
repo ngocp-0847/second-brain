@@ -41,6 +41,8 @@
   --warning: #e8c76a;
   --danger: #e0876a;
   --code: #e0b06a;
+  /* Nền code block (background-primary-alt của Obsidian). */
+  --code-bg: #262626;
   --hover: #ffffff13;
   --hover-soft: #ffffff0a;
   --tree-guide: #ffffff17;
@@ -107,6 +109,7 @@
   --warning: #9a7212;
   --danger: #c0492a;
   --code: #a8600a;
+  --code-bg: #f6f6f6;
   /* Overlay hover đảo từ trắng sang đen, nếu không sẽ vô hình trên nền sáng */
   --hover: #00000013;
   --hover-soft: #0000000a;
