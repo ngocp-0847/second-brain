@@ -41,7 +41,7 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { SyntaxNode } from "@lezer/common";
-import type { NoteMeta } from "./api";
+import { api, type NoteMeta } from "./api";
 import {
   imageFilesOf,
   isImagePath,
@@ -334,17 +334,21 @@ function parseTable(state: EditorState, first: number, last: number): TableModel
 const INLINE_MD =
   /(\*\*|__)([\s\S]+?)\1|(~~)([\s\S]+?)\3|(`)([^`]+?)\5|(\*|_)([\s\S]+?)\7|\[\[([^\[\]]+?)\]\]|\[([^\]]+?)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"')\]]+)/g;
 
+/** Mở link ngoài bằng trình duyệt mặc định (window.open không ra được khỏi
+ *  webview Tauri). Lỗi (scheme lạ…) chỉ ghi log. */
+const openUrl = (href: string) => void api.openUrl(href).catch((e) => console.warn("open_url:", e));
+
 function urlLink(href: string, label: string): HTMLAnchorElement {
   const a = document.createElement("a");
   a.className = "cm-md-link";
   a.href = href;
   a.title = href;
   a.textContent = label;
-  // Điều hướng thật sẽ đưa cả webview Tauri đi mất — mở cửa sổ ngoài thay vào đó.
+  // Điều hướng thật sẽ đưa cả webview Tauri đi mất — mở trình duyệt ngoài.
   a.addEventListener("click", (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    window.open(href, "_blank");
+    openUrl(href);
   });
   return a;
 }
@@ -986,11 +990,11 @@ class InlineImageWidget extends WidgetType {
   }
 }
 
-/** `[chữ](url)` / URL trần → mark tô màu link; Ctrl+Click mở (xem mousedown). */
+/** `[chữ](url)` / URL trần → mark tô màu link; bấm là mở (xem mousedown). */
 const mdLinkMark = (href: string) =>
   Decoration.mark({
     class: "cm-md-link",
-    attributes: { "data-href": href, title: `${href}\nCtrl+Click để mở` },
+    attributes: { "data-href": href, title: href },
   });
 
 const hrDeco = Decoration.replace({ widget: new HrWidget() });
@@ -1628,20 +1632,22 @@ export function createEditor(opts: EditorOpts): EditorHandle {
             return md !== null;
           },
           mousedown(e) {
-            if (!(e.ctrlKey || e.metaKey)) return false;
-            const el = (e.target as HTMLElement).closest(".cm-wikilink");
-            const target = el?.getAttribute("data-target");
-            if (target) {
-              e.preventDefault();
-              opts.onOpenLink(target);
-              return true;
+            if (e.button !== 0) return false;
+            if (e.ctrlKey || e.metaKey) {
+              const target = (e.target as HTMLElement).closest(".cm-wikilink")?.getAttribute("data-target");
+              if (target) {
+                e.preventDefault();
+                opts.onOpenLink(target);
+                return true;
+              }
             }
+            // Link markdown: bấm thường là mở luôn như Obsidian (muốn sửa thì bấm
+            // cạnh link hoặc dùng phím mũi tên để vào dòng).
             const href = (e.target as HTMLElement).closest(".cm-md-link")?.getAttribute("data-href");
             if (href) {
               e.preventDefault();
               if (/^[a-z][\w+.-]*:/i.test(href)) {
-                // Điều hướng thật sẽ đưa cả webview đi mất — mở cửa sổ ngoài.
-                window.open(href, "_blank");
+                openUrl(href);
               } else {
                 // [chữ](note khác.md) → mở note trong vault như wikilink.
                 let t = href.split("#")[0];

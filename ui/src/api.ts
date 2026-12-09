@@ -91,6 +91,8 @@ export const api = {
   absPath: (path: string) => invoke<string>("abs_path", { path }),
   revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
   openExternal: (path: string) => invoke<void>("open_external", { path }),
+  /** Mở link http(s)/mailto bằng trình duyệt mặc định (window.open không ra ngoài được). */
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   openNoteWindow: (path: string) => invoke<void>("open_note_window", { path }),
   search: (query: string, limit = 20) =>
     invoke<SearchHit[]>("search_notes", { query, limit }),

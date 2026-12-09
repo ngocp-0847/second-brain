@@ -519,6 +519,33 @@ fn open_external(path: String, state: State<AppState>) -> CmdResult<()> {
     Ok(())
 }
 
+/// Mở link web bằng trình duyệt mặc định. `window.open` trong webview Tauri 2
+/// không ra được trình duyệt ngoài nên mọi link http(s)/mailto đi qua đây.
+/// Chỉ nhận ba scheme đó: link trong note không được tự chạy file hay handler lạ.
+#[tauri::command]
+fn open_url(url: String) -> CmdResult<()> {
+    let u = url.trim();
+    let lower = u.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")) {
+        return Err(format!("chỉ mở được link http(s) hoặc mailto: {u}"));
+    }
+    if u.chars().any(|c| c.is_control()) {
+        return Err("link chứa ký tự điều khiển".into());
+    }
+    #[cfg(windows)]
+    // Không dùng `cmd /C start`: cmd coi `&` trong query string là nối lệnh.
+    // url.dll gọi ShellExecute thẳng, nhận nguyên chuỗi.
+    vault_core::proc::command("rundll32")
+        .args(["url.dll,FileProtocolHandler", u])
+        .spawn()
+        .map_err(err)?;
+    #[cfg(target_os = "macos")]
+    vault_core::proc::command("open").arg(u).spawn().map_err(err)?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    vault_core::proc::command("xdg-open").arg(u).spawn().map_err(err)?;
+    Ok(())
+}
+
 /// Mở note (hoặc canvas) trong một cửa sổ riêng. Cửa sổ con dùng chung AppState
 /// (cùng process) nên thấy ngay vault đang mở; `?note=` báo cho UI biết chỉ mở
 /// đúng file đó.
@@ -1283,6 +1310,7 @@ pub fn run() {
             abs_path,
             reveal_in_explorer,
             open_external,
+            open_url,
             open_note_window,
             search_notes,
             backlinks,
