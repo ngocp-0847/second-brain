@@ -910,6 +910,44 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
+/** Nút copy ở góc phải code block (như Obsidian). Copy phần thân, không kèm ```. */
+class CopyCodeWidget extends WidgetType {
+  constructor(readonly code: string) {
+    super();
+  }
+  eq(other: CopyCodeWidget) {
+    return other.code === this.code;
+  }
+  toDOM() {
+    const btn = document.createElement("button");
+    btn.className = "cm-code-copy";
+    btn.title = "Copy code";
+    btn.setAttribute("aria-label", "Copy code");
+    // Lucide "copy", vẽ tay vì widget là DOM thuần chứ không phải JSX.
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+    // Không để mousedown đưa con trỏ vào block (vào là block hiện ``` thô).
+    btn.addEventListener("mousedown", (e) => e.preventDefault());
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void navigator.clipboard.writeText(this.code).then(() => {
+        btn.classList.add("copied");
+        setTimeout(() => btn.classList.remove("copied"), 1200);
+      });
+    });
+    return btn;
+  }
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const codeLine = Decoration.line({ class: "cm-codeblock" });
+const codeLineBegin = Decoration.line({ class: "cm-codeblock cm-codeblock-begin" });
+const codeLineEnd = Decoration.line({ class: "cm-codeblock cm-codeblock-end" });
+const fenceMark = Decoration.mark({ class: "cm-code-fence" });
+
 const hrDeco = Decoration.replace({ widget: new HrWidget() });
 const bulletDeco = Decoration.replace({ widget: new BulletWidget() });
 
@@ -943,6 +981,37 @@ function buildLivePreview(view: EditorView): DecorationSet {
       to,
       enter(node) {
         const name = node.name;
+        // Code block kiểu Obsidian: nền xám, chữ mono nhỏ; dấu ``` chỉ hiện khi
+        // con trỏ nằm TRONG block (bất kỳ dòng nào), ngoài ra ẩn và hai dòng
+        // hàng rào thành phần đệm trên/dưới.
+        if (name === "FencedCode") {
+          if (node.from < fmEnd || inReplaced(node.from, node.to)) return false;
+          const doc = state.doc;
+          const first = doc.lineAt(node.from);
+          const lastLine = doc.lineAt(node.to);
+          let focused = false;
+          for (let n = first.number; n <= lastLine.number && !focused; n++) focused = activeLines.has(n);
+          const closed =
+            lastLine.number > first.number && /^\s*(`{3,}|~{3,})\s*$/.test(lastLine.text);
+          for (let n = first.number; n <= lastLine.number; n++) {
+            const l = doc.line(n);
+            const deco =
+              n === first.number ? codeLineBegin : n === lastLine.number && closed ? codeLineEnd : codeLine;
+            decos.push(deco.range(l.from));
+          }
+          const bodyFrom = first.number < doc.lines ? doc.line(first.number + 1).from : first.to;
+          const bodyTo = closed ? doc.line(lastLine.number - 1).to : lastLine.to;
+          if (focused) {
+            if (first.to > first.from) decos.push(fenceMark.range(first.from, first.to));
+            if (closed && lastLine.to > lastLine.from) decos.push(fenceMark.range(lastLine.from, lastLine.to));
+          } else {
+            if (first.to > first.from) decos.push(hideMark.range(first.from, first.to));
+            const code = bodyTo > bodyFrom ? state.sliceDoc(bodyFrom, bodyTo) : "";
+            decos.push(Decoration.widget({ widget: new CopyCodeWidget(code), side: 1 }).range(first.to));
+            if (closed && lastLine.to > lastLine.from) decos.push(hideMark.range(lastLine.from, lastLine.to));
+          }
+          return false;
+        }
         if (
           name !== "HeaderMark" &&
           name !== "EmphasisMark" &&
@@ -1053,7 +1122,9 @@ const mdHighlight = HighlightStyle.define([
   { tag: tags.strong, fontWeight: "700" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strikethrough, textDecoration: "line-through", color: "var(--fg-muted)" },
-  { tag: tags.monospace, fontFamily: "var(--font-mono)", color: "var(--code)" },
+  // Trong code block, --code-ink = màu chữ thường (đen/trắng như Obsidian);
+  // ngoài block (inline `code`) vẫn là màu --code.
+  { tag: tags.monospace, fontFamily: "var(--font-mono)", color: "var(--code-ink, var(--code))" },
   { tag: tags.quote, color: "var(--fg-muted)", fontStyle: "italic" },
   { tag: tags.link, color: "var(--link)" },
   { tag: tags.url, color: "var(--fg-faint)" },
@@ -1095,6 +1166,44 @@ const themeStyles = {
   ".cm-wikilink": { color: "var(--accent)", cursor: "pointer" },
   ".cm-wikilink:hover": { textDecoration: "underline" },
   // `---` đã render: một đường kẻ chạy hết bề ngang dòng.
+  // Code block: khung xám thẳng hàng với cột chữ (margin = padding của dòng
+  // thường), chữ mono 0.875em, dòng sít 1.5 — số đo của Obsidian.
+  ".cm-line.cm-codeblock": {
+    margin: "0 1.5rem",
+    padding: "0 1rem",
+    background: "var(--code-bg)",
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.875em",
+    lineHeight: "1.5",
+    color: "var(--fg)",
+    "--code-ink": "var(--fg)",
+  },
+  ".cm-line.cm-codeblock-begin": {
+    position: "relative",
+    paddingTop: "0.5em",
+    borderTopLeftRadius: "4px",
+    borderTopRightRadius: "4px",
+  },
+  ".cm-line.cm-codeblock-end": {
+    paddingBottom: "0.5em",
+    borderBottomLeftRadius: "4px",
+    borderBottomRightRadius: "4px",
+  },
+  ".cm-code-fence": { color: "var(--fg-faint)" },
+  ".cm-code-copy": {
+    position: "absolute",
+    top: "6px",
+    right: "6px",
+    display: "flex",
+    padding: "4px",
+    border: "none",
+    borderRadius: "4px",
+    background: "transparent",
+    color: "var(--fg-muted)",
+    cursor: "pointer",
+  },
+  ".cm-code-copy:hover": { background: "var(--hover)", color: "var(--fg-strong)" },
+  ".cm-code-copy.copied": { color: "var(--success)" },
   ".cm-hr": {
     display: "inline-block",
     width: "100%",
