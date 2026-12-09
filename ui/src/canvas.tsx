@@ -1469,7 +1469,7 @@ export function CanvasView(props: {
         items.push({
           label: "Mở trong trình duyệt",
           icon: IconOpenExternal,
-          onSelect: () => window.open(n.url, "_blank"),
+          onSelect: () => void api.openUrl(n.url!).catch((e) => console.warn("open_url:", e)),
         });
       }
     }
@@ -2065,7 +2065,8 @@ export function CanvasView(props: {
                   if (node.type === "text") setEditing(node.id);
                   else if (node.type === "file" && node.file && !isImagePath(node.file))
                     props.onOpenNote(node.file);
-                  else if (node.type === "link" && node.url) window.open(node.url, "_blank");
+                  else if (node.type === "link" && node.url)
+                    void api.openUrl(node.url).catch((e) => console.warn("open_url:", e));
                 }}
               >
                 {/* Toolbar nổi khi card được chọn: 6 màu + bỏ màu + xóa.

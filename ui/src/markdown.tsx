@@ -71,7 +71,7 @@ export function LinkifiedText(props: {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              window.open(p.href, "_blank");
+              void api.openUrl(p.href).catch((err) => console.warn("open_url:", err));
             }}
           >
             {p.label}
