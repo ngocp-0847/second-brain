@@ -343,14 +343,14 @@ body.col-resizing * {
   padding-bottom: var(--sp-md);
 }
 
-/* Nhịp dòng theo tỉ lệ Obsidian: chữ 13px, dòng ~28px (≈ 2× cỡ chữ) — thoáng,
+/* Nhịp dòng đo từ Obsidian 1.15 cùng vault: chữ 13px, mỗi dòng 27px — thoáng,
  * dễ dò mắt hơn kiểu 24px sát nhau. Mỗi dòng cách nhau 1px để nền hover/active
  * của hai dòng liền kề không dính thành một mảng. */
 .tree {
   --tree-row-pad: 4px;
   padding: 0 var(--sp-xs);
   font-size: var(--fs-ui-small);
-  line-height: 20px;
+  line-height: 18px;
   user-select: none;
 }
 
@@ -3587,12 +3587,12 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .ribbon .lucide,
+.sidebar-head .lucide,
 .note-header button .lucide {
   width: var(--icon-m);
   height: var(--icon-m);
 }
 
-.sidebar-head .lucide,
 .nav-btn .lucide,
 .chat-head .lucide,
 .term-head .lucide {

@@ -169,7 +169,7 @@ Bo góc theo thang `rounded`: 6px cho phần tử nhỏ (nút, item), 8px cho kh
 - **button-primary**: nền `accent-bg`, viền `accent-border`, chữ `accent-strong` — dùng cho hành động chính duy nhất trong một ngữ cảnh (Áp dụng, Lưu thành note).
 - **button-ghost**: trong suốt, hover mới hiện nền `#ffffff14` — dùng cho icon và hành động phụ.
 - **modal**: nền `bg-panel`, viền `border`, bo `lg`, overlay `#00000066`.
-- Icon dùng **SVG stroke 1.75px, currentColor**, cỡ theo token: `--icon-m` 18px (ribbon, nút của note), `--icon-s` 16px (thanh công cụ sidebar, chat), `--icon-xs` 14px (tab, chip) — nút icon có màu `fg-muted`, hover lên `fg-strong` — **không dùng emoji làm icon ở bất kỳ đâu**. Emoji màu không ăn `currentColor` nên không đổi theo theme và không đồng bộ với SVG. Nguồn icon duy nhất: Lucide, khai báo lại theo tên ngữ nghĩa trong `ui/src/icons.tsx`; stroke-width đặt một lần qua `LucideProvider`, cỡ đặt bằng CSS.
+- Icon dùng **SVG stroke 1.75px, currentColor**, cỡ theo token: `--icon-m` 18px (ribbon, thanh công cụ sidebar, nút của note), `--icon-s` 16px (nút điều hướng, chat), `--icon-xs` 14px (tab, chip) — nút icon có màu `fg-muted`, hover lên `fg-strong` — **không dùng emoji làm icon ở bất kỳ đâu**. Emoji màu không ăn `currentColor` nên không đổi theo theme và không đồng bộ với SVG. Nguồn icon duy nhất: Lucide, khai báo lại theo tên ngữ nghĩa trong `ui/src/icons.tsx`; stroke-width đặt một lần qua `LucideProvider`, cỡ đặt bằng CSS.
 
 ## Do's and Don'ts
 
