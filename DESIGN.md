@@ -4,70 +4,70 @@ name: Second Brain
 description: Visual identity của app quản lý tri thức local-first — tĩnh lặng, lấy nội dung làm trung tâm. Hai theme sáng/tối cùng một bộ token.
 # Bộ token dark (mặc định). Khớp 1-1 với :root trong ui/src/styles.css.
 colors:
-  primary: "#A48FFF"
-  accent-strong: "#D4C9FF"
-  accent-bg: "#A48FFF26"
-  accent-bg-hover: "#A48FFF3D"
-  accent-border: "#A48FFF55"
-  bg: "#16181F"
-  bg-ribbon: "#14161D"
-  bg-side: "#1B1E28"
-  bg-panel: "#1E2130"
-  border: "#2A2F42"
-  border-card: "#3A415A"
-  fg: "#C7CDDD"
-  fg-strong: "#E8EAF2"
-  fg-soft: "#A9B1C5"
-  fg-muted: "#8B93A7"
-  fg-faint: "#67708A"
+  primary: "#A68AF9"
+  accent-strong: "#C9B8FF"
+  accent-bg: "#8A5CF52E"
+  accent-bg-hover: "#8A5CF547"
+  accent-border: "#8A5CF580"
+  bg: "#1E1E1E"
+  bg-ribbon: "#262626"
+  bg-side: "#262626"
+  bg-panel: "#2A2A2A"
+  border: "#363636"
+  border-card: "#444444"
+  fg: "#DADADA"
+  fg-strong: "#ECECEC"
+  fg-soft: "#B3B3B3"
+  fg-muted: "#999999"
+  fg-faint: "#707070"
   link: "#8FA8FF"
   success: "#9ECE8F"
   warning: "#E8C76A"
   danger: "#E0876A"
   code: "#E0B06A"
-  hover: "#FFFFFF14"
-  hover-soft: "#FFFFFF0D"
-  overlay: "#00000066"
-  selection: "#3B4261"
+  hover: "#FFFFFF13"
+  hover-soft: "#FFFFFF0A"
+  overlay: "#00000080"
+  selection: "#4A3D75"
   line-active: "#FFFFFF08"
-  scrollbar: "#2F3549"
-  canvas-dot: "#FFFFFF0D"
+  scrollbar: "#3F3F3F"
+  canvas-dot: "#FFFFFF12"
   group-bg: "#FFFFFF06"
-  edge: "#4A5170"
-  on-sticky: "#1B1E28"
+  edge: "#5C5C5C"
+  on-sticky: "#222222"
 # Cùng tên token, khác giá trị. Khớp 1-1 với :root[data-theme="light"].
 colorsLight:
-  primary: "#7A5CF0"
-  accent-strong: "#5A35D6"
-  accent-bg: "#7A5CF01F"
-  accent-bg-hover: "#7A5CF033"
-  accent-border: "#7A5CF066"
-  bg: "#F7F8FB"
-  bg-ribbon: "#E6E7EE"
-  bg-side: "#EEF0F5"
-  bg-panel: "#FDFDFF"
-  border: "#D9DCE6"
-  border-card: "#C3C8D6"
-  fg: "#383D4E"
-  fg-strong: "#1B1E28"
-  fg-soft: "#4E5568"
-  fg-muted: "#6B7285"
-  fg-faint: "#8B93A7"
+  primary: "#8A5CF5"
+  accent-strong: "#6A3EE0"
+  accent-bg: "#8A5CF51F"
+  accent-bg-hover: "#8A5CF533"
+  accent-border: "#8A5CF566"
+  bg: "#FFFFFF"
+  bg-ribbon: "#F6F6F6"
+  bg-side: "#F6F6F6"
+  bg-panel: "#FFFFFF"
+  border: "#E0E0E0"
+  border-card: "#D0D0D0"
+  fg: "#222222"
+  fg-strong: "#1A1A1A"
+  fg-soft: "#5C5C5C"
+  fg-muted: "#707070"
+  fg-faint: "#9A9A9A"
   link: "#3B5BDB"
   success: "#3F8F4F"
   warning: "#9A7212"
   danger: "#C0492A"
   code: "#A8600A"
-  hover: "#0000000F"
-  hover-soft: "#00000008"
-  overlay: "#1B1E2859"
-  selection: "#CDD7F5"
+  hover: "#00000013"
+  hover-soft: "#0000000A"
+  overlay: "#00000040"
+  selection: "#DDD3FD"
   line-active: "#00000006"
-  scrollbar: "#C3C8D6"
+  scrollbar: "#D0D0D0"
   canvas-dot: "#00000014"
   group-bg: "#00000008"
-  edge: "#9AA3B8"
-  on-sticky: "#1B1E28"
+  edge: "#A0A0A0"
+  on-sticky: "#222222"
 typography:
   body:
     fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
@@ -82,7 +82,7 @@ typography:
   editor:
     fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
     fontSize: 16px
-    lineHeight: 1.6
+    lineHeight: 1.5
   mono:
     fontFamily: Cascadia Code, Consolas, monospace
     fontSize: 13px
@@ -117,13 +117,13 @@ components:
     rounded: "{rounded.lg}"
   card:
     backgroundColor: "{colors.bg-panel}"
-    borderColor: "#3A415A"
+    borderColor: "{colors.border-card}"
     rounded: "{rounded.lg}"
 ---
 
 ## Overview
 
-Second Brain là công cụ tư duy dùng hằng ngày, nhiều giờ liền. Thiết kế phải **tĩnh lặng và nhường chỗ cho nội dung**: nền trầm, chữ tương phản vừa đủ (không trắng tinh, không đen tuyệt đối), một màu nhấn tím duy nhất. Không trang trí thừa, không gradient ồn ào, không animation gây chú ý. Cảm giác chuẩn ở dark: một thư viện đêm — ấm, tập trung, đáng tin; ở light: một trang giấy sạch dưới ánh sáng ban ngày — cùng sự tĩnh lặng đó.
+Second Brain là công cụ tư duy dùng hằng ngày, nhiều giờ liền. Thiết kế phải **tĩnh lặng và nhường chỗ cho nội dung**: nền trầm, chữ tương phản vừa đủ (không trắng tinh, không đen tuyệt đối), một màu nhấn tím duy nhất. Không trang trí thừa, không gradient ồn ào, không animation gây chú ý. Cảm giác chuẩn ở dark: một thư viện đêm — ấm, tập trung, đáng tin; ở light: một trang giấy sạch dưới ánh sáng ban ngày — cùng sự tĩnh lặng đó. Nền xám trung tính và bảng màu chữ theo theme mặc định của Obsidian, để người quen Obsidian chuyển sang không thấy lạ.
 
 ## Theme
 
@@ -132,7 +132,7 @@ Hai theme dùng **cùng một bộ tên token**, chỉ khác giá trị — khô
 Quy tắc khi đặt giá trị cho theme mới:
 - Giữ **nghĩa** của token, không giữ độ sáng. `accent-strong` luôn là nấc tương phản cao hơn `accent` — ở dark nó sáng hơn, ở light nó sẫm hơn.
 - `hover`/`hover-soft` là lớp phủ trắng ở dark và lớp phủ đen ở light.
-- Màu nhấn phải đủ tương phản trên nền của chính theme đó (tím dark `#a48fff` chỉ đạt ~2.3:1 trên nền sáng — light phải dùng bản sẫm hơn).
+- Màu nhấn phải đủ tương phản trên nền của chính theme đó (tím sáng `#a68af9` của dark không đủ đọc trên nền trắng — light dùng `#8a5cf5` của Obsidian).
 - **Không mượn token nền làm màu chữ.** Nền cố định (giấy nhớ pastel) cần token mực riêng (`on-sticky`) giữ nguyên ở cả hai theme.
 - Renderer không hiểu `var()` (canvas 2D của graph, xterm, mermaid) phải đọc token lúc chạy hoặc được báo đổi theme tường minh.
 
@@ -167,7 +167,7 @@ Bo góc theo thang `rounded`: 6px cho phần tử nhỏ (nút, item), 8px cho kh
 ## Components
 
 - **button-primary**: nền `accent-bg`, viền `accent-border`, chữ `accent-strong` — dùng cho hành động chính duy nhất trong một ngữ cảnh (Áp dụng, Lưu thành note).
-- **button-ghost**: trong suốt, hover mới hiện nền `#ffffff14` — dùng cho icon và hành động phụ.
+- **button-ghost**: trong suốt, hover mới hiện nền `hover` — dùng cho icon và hành động phụ.
 - **modal**: nền `bg-panel`, viền `border`, bo `lg`, overlay `#00000066`.
 - Icon dùng **SVG stroke 1.75px, currentColor**, cỡ theo token: `--icon-m` 18px (ribbon, thanh công cụ sidebar, nút của note), `--icon-s` 16px (nút điều hướng, chat), `--icon-xs` 14px (tab, chip) — nút icon có màu `fg-muted`, hover lên `fg-strong` — **không dùng emoji làm icon ở bất kỳ đâu**. Emoji màu không ăn `currentColor` nên không đổi theo theme và không đồng bộ với SVG. Nguồn icon duy nhất: Lucide, khai báo lại theo tên ngữ nghĩa trong `ui/src/icons.tsx`; stroke-width đặt một lần qua `LucideProvider`, cỡ đặt bằng CSS.
 
@@ -180,6 +180,6 @@ Bo góc theo thang `rounded`: 6px cho phần tử nhỏ (nút, item), 8px cho kh
 
 **Don't**
 - Không thêm màu nhấn thứ hai; không dùng tím cho lỗi/cảnh báo.
-- Không dùng pure black / pure white (light theme dùng off-white, không phải `#ffffff`).
+- Không dùng pure black; chữ không dùng pure white. Nền vùng note ở light là `#ffffff` như Obsidian.
 - Không hardcode hex ngoài hai khối token trong `styles.css`.
 - Không animation dài quá 150ms cho tương tác thường ngày.
