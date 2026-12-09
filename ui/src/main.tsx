@@ -7,7 +7,7 @@ import "./styles.css";
 // Kích thước thì để CSS lo, vì mỗi cụm điều khiển có cỡ riêng.
 render(
   () => (
-    <LucideProvider strokeWidth={1.8}>
+    <LucideProvider strokeWidth={1.75}>
       <App />
     </LucideProvider>
   ),

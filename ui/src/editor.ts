@@ -1043,14 +1043,17 @@ const livePreview = ViewPlugin.fromClass(
 // Riêng cờ { dark } thì không — nó quyết định class cm-theme-dark/light và ảnh
 // hưởng style nội bộ của CM, nên phải reconfigure qua Compartment.
 const mdHighlight = HighlightStyle.define([
-  { tag: tags.heading1, fontSize: "1.7em", fontWeight: "700", color: "var(--fg-strong)" },
-  { tag: tags.heading2, fontSize: "1.45em", fontWeight: "700", color: "var(--fg-strong)" },
-  { tag: tags.heading3, fontSize: "1.25em", fontWeight: "600", color: "var(--fg-strong)" },
-  { tag: tags.heading4, fontSize: "1.1em", fontWeight: "600", color: "var(--fg-strong)" },
+  // Thang tiêu đề của Obsidian (tỉ lệ vàng giảm dần), H1 đậm 700, còn lại 600.
+  { tag: tags.heading1, fontSize: "1.618em", fontWeight: "700", color: "var(--fg-strong)" },
+  { tag: tags.heading2, fontSize: "1.462em", fontWeight: "600", color: "var(--fg-strong)" },
+  { tag: tags.heading3, fontSize: "1.318em", fontWeight: "600", color: "var(--fg-strong)" },
+  { tag: tags.heading4, fontSize: "1.188em", fontWeight: "600", color: "var(--fg-strong)" },
+  { tag: tags.heading5, fontSize: "1.076em", fontWeight: "600", color: "var(--fg-strong)" },
+  { tag: tags.heading6, fontSize: "1em", fontWeight: "600", color: "var(--fg-strong)" },
   { tag: tags.strong, fontWeight: "700" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strikethrough, textDecoration: "line-through", color: "var(--fg-muted)" },
-  { tag: tags.monospace, fontFamily: "'Cascadia Code', Consolas, monospace", color: "var(--code)" },
+  { tag: tags.monospace, fontFamily: "var(--font-mono)", color: "var(--code)" },
   { tag: tags.quote, color: "var(--fg-muted)", fontStyle: "italic" },
   { tag: tags.link, color: "var(--link)" },
   { tag: tags.url, color: "var(--fg-faint)" },
@@ -1060,19 +1063,20 @@ const mdHighlight = HighlightStyle.define([
 ]);
 
 const themeStyles = {
-  "&": { height: "100%", fontSize: "15.5px", backgroundColor: "transparent" },
+  "&": { height: "100%", fontSize: "var(--fs-text)", backgroundColor: "transparent" },
   ".cm-scroller": {
-    fontFamily: "'Segoe UI', system-ui, sans-serif",
-    lineHeight: "1.65",
+    fontFamily: "var(--font-text)",
+    // Obsidian dùng 1.5; tiếng Việt nhiều dấu chồng nên nới lên 1.6 cho khỏi dính dòng.
+    lineHeight: "1.6",
     padding: "1.2rem 0",
   },
   ".cm-content": { maxWidth: "46rem", margin: "0 auto", caretColor: "var(--fg)" },
-  // Cùng cỡ với H1 trong nội dung (mdHighlight heading1 = 1.7em) để tiêu đề
+  // Cùng cỡ với H1 trong nội dung (mdHighlight heading1 = 1.618em) để tiêu đề
   // trang và H1 đầu note không đá nhau về thị giác.
   ".cm-inline-title": {
     padding: "0 1.5rem",
     margin: "0.2rem 0 0.6rem",
-    fontSize: "1.7em",
+    fontSize: "1.618em",
     fontWeight: "700",
     lineHeight: "1.25",
     color: "var(--fg-strong)",
@@ -1136,8 +1140,8 @@ const themeStyles = {
     borderRadius: "6px",
     color: "var(--fg-muted)",
     font: "inherit",
-    fontFamily: "'Cascadia Code', Consolas, monospace",
-    fontSize: "12px",
+    fontFamily: "var(--font-mono)",
+    fontSize: "var(--fs-ui-smaller)",
     cursor: "pointer",
     opacity: "0",
     transition: "opacity 0.12s",
@@ -1146,8 +1150,8 @@ const themeStyles = {
   ".cm-mermaid-edit:hover": { color: "var(--accent-strong)", borderColor: "var(--accent-border)" },
   ".cm-mermaid-error": {
     color: "var(--danger)",
-    fontFamily: "Consolas, monospace",
-    fontSize: "13px",
+    fontFamily: "var(--font-mono)",
+    fontSize: "var(--fs-ui-small)",
   },
   // Ảnh đã render. Cùng bề ngang với mermaid/bảng để cả trang thẳng hàng.
   ".cm-img": {
@@ -1163,8 +1167,8 @@ const themeStyles = {
   },
   ".cm-img-error": {
     color: "var(--danger)",
-    fontFamily: "Consolas, monospace",
-    fontSize: "13px",
+    fontFamily: "var(--font-mono)",
+    fontSize: "var(--fs-ui-small)",
     wordBreak: "break-all",
   },
   // Bảng markdown đã render. Bọc trong div cuộn ngang để bảng rộng không phá layout.
@@ -1193,7 +1197,7 @@ const themeStyles = {
     fontWeight: "600",
   },
   ".cm-md-table code": {
-    fontFamily: "'Cascadia Code', Consolas, monospace",
+    fontFamily: "var(--font-mono)",
     fontSize: "0.9em",
     color: "var(--code)",
   },
@@ -1214,10 +1218,10 @@ const themeStyles = {
   },
   ".cm-panels.cm-panels-bottom": { borderTop: "1px solid var(--border)" },
   ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
-  ".cm-panel.cm-search": { padding: "6px 8px", fontFamily: "inherit", fontSize: "12.5px" },
+  ".cm-panel.cm-search": { padding: "6px 8px", fontFamily: "inherit", fontSize: "var(--fs-ui-small)" },
   ".cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label": {
     fontFamily: "inherit",
-    fontSize: "12.5px",
+    fontSize: "var(--fs-ui-small)",
   },
   ".cm-panel.cm-search input[type=text]": {
     backgroundColor: "var(--bg)",
