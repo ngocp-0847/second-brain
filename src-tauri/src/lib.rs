@@ -584,6 +584,38 @@ fn git_sync(state: State<AppState>) -> CmdResult<String> {
     git::sync(&root).map_err(err)
 }
 
+/// Root vault + MCP config cho agent — chỉ khi provider đang chọn là Claude Code
+/// (Codex không có chế độ process ấm). None = không cần làm gì.
+fn claude_agent_place(
+    state: &State<AppState>,
+) -> CmdResult<Option<(std::path::PathBuf, Option<std::path::PathBuf>)>> {
+    let pref = state.llm_pref.lock().map_err(err)?.clone();
+    if !matches!(qa::provider_from_pref(&pref), Some(qa::Provider::ClaudeCli)) {
+        return Ok(None);
+    }
+    let root = with_vault(state, |v| Ok(v.root.clone()))?;
+    let mcp = mcp_setup::write_config(&root).ok();
+    Ok(Some((root, mcp)))
+}
+
+/// Mở panel Agent → dựng sẵn process claude để tin nhắn đầu khỏi chờ khởi động.
+#[tauri::command(async)]
+fn agent_warm(state: State<AppState>) -> CmdResult<()> {
+    if let Some((root, mcp)) = claude_agent_place(&state)? {
+        agent::warm_up(&root, mcp.as_deref()).map_err(err)?;
+    }
+    Ok(())
+}
+
+/// "Phiên mới" trong panel Agent: bỏ hội thoại cũ, dựng sẵn process sạch.
+#[tauri::command(async)]
+fn agent_reset(state: State<AppState>) -> CmdResult<()> {
+    if let Some((root, mcp)) = claude_agent_place(&state)? {
+        agent::reset(&root, mcp.as_deref()).map_err(err)?;
+    }
+    Ok(())
+}
+
 /// Chat với agent (Claude Code / Codex headless, cwd = vault) — agent được phép sửa file.
 #[tauri::command(async)]
 fn agent_chat(
@@ -943,6 +975,34 @@ struct GraphEdge {
     to: String,
 }
 
+/// Một link trong vault cho cây "liên quan" ở sidebar. `note` = trỏ tới một note
+/// đã resolve (`to` là path của note đó); ngược lại `to` là target thô (ảnh
+/// nhúng, file khác, link gãy) — UI tự khớp với danh sách ảnh.
+#[derive(Serialize)]
+struct LinkRow {
+    from: String,
+    to: String,
+    note: bool,
+}
+
+/// Mọi link của vault trong một lần gọi: sidebar tự dựng cây link/backlink tới
+/// 3 tầng ở phía UI, bung từng tầng không phải hỏi lại backend.
+#[tauri::command]
+fn link_index(state: State<AppState>) -> CmdResult<Vec<LinkRow>> {
+    with_vault(&state, |v| {
+        let mut stmt = v.db.conn.prepare(
+            r#"SELECT DISTINCT s.path, COALESCE(t.path, l.target_path), t.path IS NOT NULL
+               FROM link l
+               JOIN note s ON s.id = l.src_note
+               LEFT JOIN note t ON t.id = l.target_note"#,
+        )?;
+        let rows = stmt
+            .query_map([], |r| Ok(LinkRow { from: r.get(0)?, to: r.get(1)?, note: r.get(2)? }))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    })
+}
+
 #[derive(Serialize)]
 struct GraphData {
     nodes: Vec<GraphNode>,
@@ -1134,6 +1194,9 @@ pub fn run() {
             set_llm_pref,
             git_sync,
             agent_chat,
+            agent_warm,
+            agent_reset,
+            link_index,
             agent_transform,
             mcp_info,
             mcp_register,

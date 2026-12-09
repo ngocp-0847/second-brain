@@ -1,9 +1,10 @@
 // Cây thư mục dựng từ danh sách path phẳng của vault (kèm folder rỗng từ dirs).
 // Note (.md) và canvas (.canvas) nằm CHUNG một cây — canvas chỉ khác ở cái badge.
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import type { NoteMeta } from "./api";
 import { beginDrag, consumeDragClick, dragPath, dropDir } from "./dnd";
 import { IconDirArrow } from "./icons";
+import { REL_MAX_DEPTH, type Rel } from "./relations";
 import {
   dirCompare,
   fileCompare,
@@ -112,6 +113,96 @@ interface RowCtx {
   onShiftClick: (p: string) => void;
   onRename: (v: string) => void;
   onContextNote?: (e: MouseEvent, path: string) => void;
+  /** File liên quan (link đi + backlink, cả ảnh nhúng). Không truyền = tắt cây con. */
+  relations?: (path: string) => Rel[];
+  /** Khoá các dòng đang bung cây liên quan (chuỗi path từ dòng gốc xuống). */
+  expanded: Set<string>;
+  onToggleRel: (key: string) => void;
+}
+
+/** Nối khoá cây liên quan: dòng gốc là path, mỗi tầng con nối thêm path của nó. */
+const relKey = (parent: string, path: string) => `${parent}\u0000${path}`;
+const REL_MARK: Record<Rel["dir"], string> = { out: "→", in: "←", both: "↔" };
+const REL_TITLE: Record<Rel["dir"], string> = {
+  out: "link tới",
+  in: "backlink — link về đây",
+  both: "link qua lại hai chiều",
+};
+
+/** Con hiển thị được của `path`: bỏ các file đã nằm trên đường từ gốc xuống
+ *  (A → B thì dưới B khỏi hiện lại A). */
+const relChildren = (ctx: RowCtx, path: string, ancestors: string[]) =>
+  (ctx.relations?.(path) ?? []).filter((r) => !ancestors.includes(r.path));
+
+/** Mũi tên bung/thu cây liên quan; ô trống giữ thẳng hàng khi không có gì để bung. */
+function RelToggle(props: { open: boolean; count: number; onToggle: () => void }) {
+  return (
+    <Show when={props.count > 0} fallback={<span class="tree-rel-toggle empty" />}>
+      <span
+        class="tree-rel-toggle"
+        classList={{ open: props.open }}
+        title={`${props.count} note/ảnh liên quan`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onToggle();
+        }}
+      >
+        <IconDirArrow class="tree-rel-arrow" />
+      </span>
+    </Show>
+  );
+}
+
+/** Cây con "liên quan" dưới một dòng: mỗi tầng là link đi + backlink của file
+ *  cha, bung tiếp được tới REL_MAX_DEPTH tầng. */
+function RelList(props: RowCtx & { parentKey: string; path: string; depth: number; ancestors: string[] }) {
+  return (
+    <div class="tree-rel-list">
+      <For each={relChildren(props, props.path, props.ancestors)}>
+        {(r) => {
+          const key = relKey(props.parentKey, r.path);
+          const chain = [...props.ancestors, r.path];
+          const kids = () => (props.depth < REL_MAX_DEPTH ? relChildren(props, r.path, chain).length : 0);
+          const open = () => props.expanded.has(key);
+          const isImage = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(r.path);
+          return (
+            <>
+              <div
+                class="tree-rel"
+                classList={{ active: props.current === r.path }}
+                style={{ "padding-left": `${props.depth * 14 + 4}px` }}
+                title={`${REL_TITLE[r.dir]}: ${r.path}`}
+                onClick={(e) => {
+                  if (e.ctrlKey && props.onOpenNewTab) props.onOpenNewTab(r.path);
+                  else props.onOpen(r.path);
+                }}
+                onAuxClick={(e) => e.button === 1 && props.onOpenNewTab?.(r.path)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  props.onContextNote?.(e, r.path);
+                }}
+              >
+                <RelToggle open={open()} count={kids()} onToggle={() => props.onToggleRel(key)} />
+                <span class={`tree-rel-mark ${r.dir}`}>{REL_MARK[r.dir]}</span>
+                <span class="tree-file-name">{fileName(r.path)}</span>
+                <Show when={isImage}>
+                  <span class="canvas-badge">ẢNH</span>
+                </Show>
+                <Show when={parentDir(r.path)}>
+                  <span class="tree-file-dir">{parentDir(r.path)}</span>
+                </Show>
+              </div>
+              <Show when={open() && kids() > 0}>
+                <RelList {...props} parentKey={key} path={r.path} depth={props.depth + 1} ancestors={chain} />
+              </Show>
+            </>
+          );
+        }}
+      </For>
+    </div>
+  );
 }
 
 interface DirProps extends RowCtx {
@@ -129,7 +220,10 @@ interface DirProps extends RowCtx {
 
 function FileRow(props: RowCtx & { f: TreeFile }) {
   const f = () => props.f;
+  const relCount = () => relChildren(props, f().path, [f().path]).length;
+  const relOpen = () => props.expanded.has(f().path);
   return (
+    <>
     <div
       class="tree-file"
       // `dragging`: dòng đang được nhấc lên — nhìn vào là biết bóng theo
@@ -173,6 +267,9 @@ function FileRow(props: RowCtx & { f: TreeFile }) {
       }}
       title={f().path}
     >
+      <Show when={props.relations}>
+        <RelToggle open={relOpen()} count={relCount()} onToggle={() => props.onToggleRel(f().path)} />
+      </Show>
       <Show
         when={props.editing?.kind === "note" && props.editing.path === f().path}
         fallback={<span class="tree-file-name">{fileName(f().path)}</span>}
@@ -189,6 +286,10 @@ function FileRow(props: RowCtx & { f: TreeFile }) {
         <span class="tree-file-dir">{parentDir(f().path)}</span>
       </Show>
     </div>
+    <Show when={props.relations && relOpen() && relCount() > 0}>
+      <RelList {...props} parentKey={f().path} path={f().path} depth={1} ancestors={[f().path]} />
+    </Show>
+    </>
   );
 }
 
@@ -274,7 +375,21 @@ export function Tree(props: {
   onContextDir?: (e: MouseEvent, path: string) => void;
   /** Chuột phải vào khoảng trống của tree = thao tác ở gốc vault. */
   onContextRoot?: (e: MouseEvent) => void;
+  /** File liên quan của một path (link đi + backlink + ảnh nhúng) — bật cây con
+   *  bung được tới 3 tầng dưới mỗi dòng. */
+  relations?: (path: string) => Rel[];
 }) {
+  // Các dòng đang bung cây liên quan. Chỉ sống trong phiên, không lưu.
+  const [expanded, setExpanded] = createSignal<Set<string>>(new Set());
+  const toggleRel = (key: string) =>
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (next.has(key)) {
+        // Thu một dòng thì thu luôn mọi tầng con của nó.
+        for (const k of s) if (k === key || k.startsWith(`${key}\u0000`)) next.delete(k);
+      } else next.add(key);
+      return next;
+    });
   const filtered = createMemo(() => {
     const q = props.filter.trim().toLowerCase();
     if (!q) return props.notes;
@@ -321,6 +436,13 @@ export function Tree(props: {
     onShiftClick: shiftClick,
     onRename: (v) => props.onRename(v),
     onContextNote: (e, p) => props.onContextNote?.(e, p),
+    get relations() {
+      return props.relations;
+    },
+    get expanded() {
+      return expanded();
+    },
+    onToggleRel: toggleRel,
   };
 
   return (
