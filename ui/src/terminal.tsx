@@ -19,41 +19,41 @@ import { cssVar, isDark } from "./theme";
  *  Không khai báo thì xterm dùng bảng mặc định vốn tuned cho nền tối: ở light
  *  theme brightWhite/brightYellow sẽ chìm hẳn. */
 const ANSI_DARK = {
-  black: "#14161d",
+  black: "#262626",
   red: "#e0876a",
   green: "#9ece8f",
   yellow: "#e8c76a",
   blue: "#8fa8ff",
   magenta: "#a48fff",
   cyan: "#6ac4e0",
-  white: "#c7cddd",
-  brightBlack: "#67708a",
+  white: "#dadada",
+  brightBlack: "#707070",
   brightRed: "#eda58c",
   brightGreen: "#b6dcaa",
   brightYellow: "#f0d98f",
   brightBlue: "#adbeff",
   brightMagenta: "#c9b8ff",
   brightCyan: "#92d8ec",
-  brightWhite: "#e8eaf2",
+  brightWhite: "#ececec",
 };
 
 const ANSI_LIGHT = {
-  black: "#383d4e",
+  black: "#222222",
   red: "#c0492a",
   green: "#3f8f4f",
   yellow: "#9a7212",
   blue: "#3b5bdb",
   magenta: "#6d4fe0",
   cyan: "#147a94",
-  white: "#6b7285",
-  brightBlack: "#8b93a7",
+  white: "#707070",
+  brightBlack: "#9a9a9a",
   brightRed: "#a13a1f",
   brightGreen: "#2f7a3e",
   brightYellow: "#7d5c0c",
   brightBlue: "#2947b8",
   brightMagenta: "#5a35d6",
   brightCyan: "#0f6178",
-  brightWhite: "#1b1e28",
+  brightWhite: "#1a1a1a",
 };
 
 const termTheme = () => ({

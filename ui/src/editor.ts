@@ -1066,8 +1066,8 @@ const themeStyles = {
   "&": { height: "100%", fontSize: "var(--fs-text)", backgroundColor: "transparent" },
   ".cm-scroller": {
     fontFamily: "var(--font-text)",
-    // Obsidian dùng 1.5; tiếng Việt nhiều dấu chồng nên nới lên 1.6 cho khỏi dính dòng.
-    lineHeight: "1.6",
+    // Như Obsidian.
+    lineHeight: "1.5",
     padding: "1.2rem 0",
   },
   ".cm-content": { maxWidth: "46rem", margin: "0 auto", caretColor: "var(--fg)" },
