@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { IconAgent, IconAttach, IconClose, IconLink, IconPin, IconRestart, IconTree, IconAi } from "./icons";
 import { api } from "./api";
 import { Markdown } from "./markdown";
@@ -84,6 +84,13 @@ export function ChatPanel(props: {
     onCleanup(() => un.then((f) => f()));
   });
 
+  // Mở panel → dựng sẵn process Claude Code trong lúc người dùng còn đang gõ, để
+  // tin nhắn đầu vào thẳng model thay vì chờ CLI khởi động (~5–6 giây).
+  // Backend tự bỏ qua nếu process còn sống hoặc provider là Codex.
+  createEffect(() => {
+    if (props.visible) void api.agentWarm().catch(() => {});
+  });
+
   /** Có vùng chọn đính kèm → bọc yêu cầu lại, khoanh vùng đúng đoạn đó cho agent. */
   const withSelection = (instruction: string) => {
     const sel = props.selection;
@@ -105,7 +112,7 @@ export function ChatPanel(props: {
     setInput("");
     setMsgs((m) => [...m, { role: "user", text: raw, attached }]);
     setBusy(true);
-    setProgress("khởi động agent…");
+    setProgress("đang gửi cho agent…");
     scrollDown();
     try {
       const ctx = useContext() ? props.currentPath : null;
@@ -125,6 +132,8 @@ export function ChatPanel(props: {
   const newSession = () => {
     sessionId = null;
     setMsgs([]);
+    // Bỏ hội thoại cũ trong process ấm và dựng sẵn process sạch cho phiên mới.
+    void api.agentReset().catch(() => {});
   };
 
   return (

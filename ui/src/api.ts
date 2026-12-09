@@ -7,6 +7,13 @@ export interface NoteMeta {
   mtime: number;
 }
 
+/** Một link: `note` = `to` là path note đã resolve; không thì `to` là target thô. */
+export interface LinkRow {
+  from: string;
+  to: string;
+  note: boolean;
+}
+
 export interface Stats {
   notes: number;
   links: number;
@@ -110,6 +117,12 @@ export const api = {
   listAssets: () => invoke<string[]>("list_assets"),
   /** path → [mtime, ctime] (epoch ms) của note/canvas/ảnh — cho sort theo thời gian. */
   fileTimes: () => invoke<Record<string, [number, number]>>("file_times"),
+  /** Mọi link của vault (note → note đã resolve, hoặc target thô như ảnh nhúng). */
+  linkIndex: () => invoke<LinkRow[]>("link_index"),
+  /** Dựng sẵn process Claude Code cho panel Agent (khỏi chờ khởi động ở tin đầu). */
+  agentWarm: () => invoke<void>("agent_warm"),
+  /** "Phiên mới": bỏ hội thoại cũ, dựng sẵn process sạch. */
+  agentReset: () => invoke<void>("agent_reset"),
   saveAsset: (name: string, dataBase64: string) =>
     invoke<string>("save_asset", { name, dataBase64 }),
   importAsset: (src: string) => invoke<string>("import_asset", { src }),

@@ -16,6 +16,7 @@ import {
   type AnswerDto,
   type Backlink,
   type JanitorReport,
+  type LinkRow,
   type Skill,
   type LlmSettings,
   type McpInfo,
@@ -99,6 +100,7 @@ import { ContextMenu, type MenuAnchor, type MenuItem } from "./menu";
 import { Crumbs, SplitPane } from "./pane";
 import { DragGhost, setDirDropHandler } from "./dnd";
 import { parentDir, Tree, type TreeEditing, type TreeFile } from "./tree";
+import { buildRelIndex } from "./relations";
 import { isTreeSort, TREE_SORTS, type FileTimes, type TreeSort } from "./treesort";
 import { isImagePath } from "./assets";
 import { ImageView } from "./imageview";
@@ -1343,6 +1345,17 @@ export default function App() {
     ...assets().map((p) => ({ path: p, title: fileLabel(p), mtime: 0, image: true })),
   ]);
 
+  // Cây "liên quan" dưới mỗi dòng sidebar: toàn bộ link của vault nạp một lần,
+  // dựng thành chỉ mục path → [link đi + backlink + ảnh nhúng].
+  const [links, setLinks] = createSignal<LinkRow[]>([]);
+  const relIndex = createMemo(() =>
+    buildRelIndex(
+      links(),
+      treeFiles().map((f) => f.path),
+    ),
+  );
+  const relationsOf = (p: string) => relIndex().get(p) ?? [];
+
   const timedSort = () => !treeSort().startsWith("name");
 
   /** Đọc lại mtime/ctime của mọi file trong cây (chỉ khi đang sort theo thời gian). */
@@ -2507,6 +2520,21 @@ export default function App() {
     onCleanup(() => clearTimeout(timesTimer));
     // File app tự ghi (watcher bỏ qua) → cập nhật mtime tại chỗ cho cây xếp lại.
     onAfterWrite(touchTime);
+
+    // Nạp lại chỉ mục link mỗi khi index đổi: stats được set lại sau mỗi lần
+    // applyInfo (note mới, sửa link, watcher…). Gộp các đợt dồn dập bằng debounce.
+    let linksTimer: ReturnType<typeof setTimeout> | undefined;
+    createEffect(() => {
+      stats();
+      const vault = root();
+      clearTimeout(linksTimer);
+      if (!vault) return setLinks([]);
+      linksTimer = setTimeout(async () => {
+        const rows = await api.linkIndex().catch(() => null);
+        if (rows && root() === vault) setLinks(rows);
+      }, 250);
+    });
+    onCleanup(() => clearTimeout(linksTimer));
     onCleanup(() => onAfterWrite(null));
 
     const unlistenJanitor = listen<JanitorReport>("janitor-report-ready", (e) => {
@@ -2768,6 +2796,7 @@ export default function App() {
               onRename={finishTreeRename}
               onToggleDir={toggleDir}
               onContextNote={fileContext}
+              relations={relationsOf}
               onContextDir={(e, p) => openCtx(e, dirMenu(p))}
               onContextRoot={(e) => openCtx(e, rootMenu())}
             />
