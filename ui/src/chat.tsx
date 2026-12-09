@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { IconAgent, IconAttach, IconClose, IconLink, IconPin, IconRestart, IconTree, IconAi } from "./icons";
 import { api } from "./api";
 import { Markdown } from "./markdown";
@@ -61,8 +61,6 @@ export function ChatPanel(props: {
   onClearSelection: () => void;
   onVaultChanged: () => Promise<void>;
   onClose: () => void;
-  /** Thanh kéo đổi độ rộng, đặt ở mép trái panel. */
-  resizer?: JSX.Element;
   /** Bấm wikilink / `path.md` trong câu trả lời của agent → mở note đó. */
   onOpenNote: (path: string) => void;
 }) {
@@ -140,7 +138,6 @@ export function ChatPanel(props: {
 
   return (
     <aside class="chatbar" style={{ display: props.visible ? "flex" : "none" }}>
-      {props.resizer}
       <div class="chat-head">
         <span class="chat-title"><IconAgent /> Agent</span>
         <button title="Phiên mới (xóa ngữ cảnh hội thoại)" onClick={newSession}>

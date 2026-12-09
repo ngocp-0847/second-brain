@@ -120,6 +120,7 @@ body {
 }
 
 .app {
+  position: relative;
   display: grid;
   /* --sidebar-w / --chat-w do App đặt (kéo mép panel để đổi), đây là mặc định. */
   grid-template-columns: 46px var(--sidebar-w, 230px) minmax(0, 1fr) 230px;
@@ -141,23 +142,27 @@ body {
 }
 
 /* ---- kéo mép để đổi độ rộng sidebar / panel Agent ---- */
-/* Vùng bắt 6px đè lên đường viền, vạch màu accent hiện khi rê chuột / đang kéo. */
+/* Vùng bắt 6px đè lên đường viền, vạch màu accent hiện khi rê chuột / đang kéo.
+ * Nằm thẳng trong .app (không trong panel — panel overflow:hidden sẽ cắt mất), canh
+ * theo độ rộng cột; bottom chừa hàng statusbar 26px. */
 .panel-resizer {
   position: absolute;
   top: 0;
-  bottom: 0;
+  bottom: 26px;
   width: 6px;
-  z-index: 20;
+  z-index: 30;
   cursor: col-resize;
   touch-action: none;
 }
 
+/* Mép phải sidebar: sau ribbon 46px + độ rộng sidebar. */
 .panel-resizer.right {
-  right: -3px;
+  left: calc(46px + var(--sidebar-w, 230px) - 3px);
 }
 
+/* Mép trái panel Agent: panel là cột cuối cùng. */
 .panel-resizer.left {
-  left: -3px;
+  right: calc(var(--chat-w, 320px) - 3px);
 }
 
 .panel-resizer::after {
@@ -168,7 +173,7 @@ body {
   left: 2px;
   width: 2px;
   background: transparent;
-  transition: background 120ms;
+  transition: background 120ms 80ms;
 }
 
 .panel-resizer:hover::after,
