@@ -42,7 +42,7 @@ export function persistedWidth(key: string, def: number, min: number, max: numbe
 }
 
 /**
- * Thanh kéo mảnh nằm đè lên một mép của panel (panel phải `position: relative`).
+ * Thanh kéo mảnh nằm đè lên một mép của panel — đặt trong `.app`, CSS canh vị trí.
  * `edge="right"`: panel nằm bên trái thanh (sidebar) — kéo sang phải là to ra.
  * `edge="left"`: panel nằm bên phải thanh (Agent) — kéo sang trái là to ra.
  */
@@ -55,8 +55,7 @@ export function PanelResizer(props: { edge: "left" | "right"; width: PanelWidth;
     const startW = props.width.get();
     // Không cho panel ăn hết chỗ của vùng soạn thảo: phần còn lại của cửa sổ
     // ngoài panel này phải còn ít nhất EDITOR_MIN cho editor.
-    const panel = el.parentElement!;
-    const app = panel.closest(".app") as HTMLElement | null;
+    const app = el.closest(".app") as HTMLElement | null;
     const editor = app?.querySelector<HTMLElement>(".main");
     const room = editor ? editor.getBoundingClientRect().width - EDITOR_MIN : Infinity;
     const cap = startW + Math.max(0, room);

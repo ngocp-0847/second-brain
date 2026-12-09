@@ -2688,8 +2688,15 @@ export default function App() {
         <button title="Settings" onClick={openSettings}><IconSettings /></button>
       </nav>
 
+      {/* Thanh kéo đặt thẳng trong .app (không nằm trong panel): panel có
+          overflow:hidden sẽ cắt mất nửa thanh và vạch màu. CSS canh vị trí theo
+          --sidebar-w / --chat-w. */}
+      <PanelResizer edge="right" width={sideWidth} label="sidebar" />
+      <Show when={chatOpen()}>
+        <PanelResizer edge="left" width={chatWidth} label="panel Agent" />
+      </Show>
+
       <aside class="sidebar">
-        <PanelResizer edge="right" width={sideWidth} label="sidebar" />
         {/* Nút chuyển vault nằm ngay đầu sidebar: icon Library dưới ribbon quá kín,
             người dùng không tìm ra. Ở đây nó mang luôn tên vault đang mở. */}
         <button
@@ -3451,7 +3458,6 @@ export default function App() {
         onVaultChanged={vaultChanged}
         onClose={toggleChat}
         onOpenNote={(p) => void openByPath(p)}
-        resizer={<PanelResizer edge="left" width={chatWidth} label="panel Agent" />}
       />
 
       <footer class="statusbar">
