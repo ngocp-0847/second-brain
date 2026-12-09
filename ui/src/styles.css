@@ -60,6 +60,21 @@
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 10px;
+  /* Thang chữ theo Obsidian: UI dùng 12/13/15px, nội dung note 16px.
+   * Không tự chế cỡ lẻ (11.5, 12.5…) — mọi cỡ chữ của UI đi qua đây. */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+  --fs-ui-tiny: 11px;
+  --fs-ui-smaller: 12px;
+  --fs-ui-small: 13px;
+  --fs-ui-medium: 15px;
+  --fs-text: 16px;
+  /* Icon: 18px là cỡ chuẩn (ribbon, nút của note), 16px cho thanh công cụ dày
+   * đặc, 14px cho icon đi cạnh chữ nhỏ (tab, chip). */
+  --icon-xs: 14px;
+  --icon-s: 16px;
+  --icon-m: 18px;
 }
 
 /* Light: đảo chiều tương phản, giữ nguyên ngữ nghĩa từng token.
@@ -112,7 +127,7 @@ body,
 }
 
 body {
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui);
   background: var(--bg);
   color: var(--fg);
   font-size: 14px;
@@ -210,22 +225,21 @@ body.col-resizing * {
   justify-content: center;
   background: transparent;
   border: none;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--r-md);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
   cursor: pointer;
-  color: var(--fg);
-  opacity: 0.75;
+  color: var(--fg-muted);
 }
 
 .ribbon button:hover {
   background: var(--hover);
-  opacity: 1;
+  color: var(--fg-strong);
 }
 
 .ribbon button.active {
   background: var(--accent-bg);
-  opacity: 1;
+  color: var(--accent-strong);
 }
 
 .ribbon-spacer {
@@ -285,7 +299,7 @@ body.col-resizing * {
 
 /* Nhắc vault đang mở trong modal Vault. */
 .vault-current {
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -305,8 +319,8 @@ body.col-resizing * {
   align-items: center;
   background: transparent;
   border: none;
-  color: var(--fg);
-  padding: var(--sp-xs) var(--sp-sm);
+  color: var(--fg-muted);
+  padding: var(--sp-xs) 6px;
   border-radius: var(--r-sm);
   cursor: pointer;
 }
@@ -314,6 +328,7 @@ body.col-resizing * {
 .sidebar-head button:hover,
 .note-header button:hover {
   background: var(--hover);
+  color: var(--fg-strong);
 }
 
 /* Sort khác mặc định (tên A → Z) → nút sáng lên để biết cây đang xếp kiểu khác. */
@@ -328,14 +343,14 @@ body.col-resizing * {
   padding-bottom: var(--sp-md);
 }
 
-/* Nhịp dòng theo tỉ lệ Obsidian: chữ 13.5px, dòng ~28px (≈ 2× cỡ chữ) — thoáng,
+/* Nhịp dòng theo tỉ lệ Obsidian: chữ 13px, dòng ~28px (≈ 2× cỡ chữ) — thoáng,
  * dễ dò mắt hơn kiểu 24px sát nhau. Mỗi dòng cách nhau 1px để nền hover/active
  * của hai dòng liền kề không dính thành một mảng. */
 .tree {
   --tree-row-pad: 4px;
   padding: 0 var(--sp-xs);
-  font-size: 13.5px;
-  line-height: 19px;
+  font-size: var(--fs-ui-small);
+  line-height: 20px;
   user-select: none;
 }
 
@@ -346,8 +361,9 @@ body.col-resizing * {
   cursor: pointer;
   margin-bottom: 1px;
   padding: var(--tree-row-pad) var(--sp-sm);
-  /* Folder không in đậm (như Obsidian) — mũi tên + đường thụt lề đã đủ phân cấp. */
-  color: var(--fg);
+  /* Folder không in đậm, cùng màu muted với file (như Obsidian) — mũi tên +
+   * đường thụt lề đã đủ phân cấp; chữ sáng dành cho dòng đang trỏ/đang mở. */
+  color: var(--fg-soft);
   font-weight: 400;
   border-radius: var(--r-sm);
   list-style: none;
@@ -358,8 +374,8 @@ body.col-resizing * {
 }
 
 .tree-dir-arrow {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   color: var(--fg-faint);
   transition: transform 0.12s;
 }
@@ -387,13 +403,18 @@ details[open] > .tree-dir .tree-dir-arrow {
   text-overflow: ellipsis;
 }
 
+.tree-dir:hover,
 .tree-file:hover {
   background: var(--hover-soft);
+  color: var(--fg-strong);
 }
 
+/* File đang mở: nền xám trung tính + chữ sáng, như Obsidian — accent để dành
+ * cho vùng chọn nhiều và đích thả, nên mắt không bị kéo về sidebar khi đọc. */
 .tree-file.active {
-  background: var(--accent-bg);
-  color: var(--accent-strong);
+  background: var(--hover);
+  color: var(--fg-strong);
+  font-weight: 500;
 }
 
 /* Vùng chọn nhiều (Shift+click): nền accent + vạch trái, khác .active (file
@@ -426,7 +447,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-faint);
 }
 
@@ -484,7 +505,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   padding-bottom: 3px;
   padding-right: var(--sp-sm);
   border-radius: var(--r-sm);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   color: var(--fg-muted);
   cursor: pointer;
   white-space: nowrap;
@@ -492,12 +513,12 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .tree-rel:hover {
   background: var(--hover-soft);
-  color: var(--fg);
+  color: var(--fg-strong);
 }
 
 .tree-rel.active {
-  background: var(--accent-bg);
-  color: var(--accent-strong);
+  background: var(--hover);
+  color: var(--fg-strong);
 }
 
 .tree-rel .tree-file-name {
@@ -516,7 +537,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   flex: 0 0 auto;
   width: 1.1em;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
 }
 
 .tree-rel-mark.out {
@@ -621,7 +642,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: flex;
   align-items: center;
   gap: var(--sp-sm);
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-faint);
 }
 
@@ -739,7 +760,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .drag-ghost-label {
   color: var(--fg-strong);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -747,7 +768,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .drag-ghost-hint {
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -825,11 +846,11 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: flex;
   align-items: center;
   gap: var(--sp-xs);
-  max-width: 190px;
-  padding: 5px var(--sp-xs) 5px var(--sp-md);
+  max-width: 200px;
+  padding: 6px var(--sp-xs) 6px var(--sp-md);
   border-radius: var(--r-sm) var(--r-sm) 0 0;
   color: var(--fg-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
@@ -954,7 +975,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 .note-path {
   flex: 1;
   color: var(--fg-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -984,7 +1005,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .empty-state .hint {
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
 }
 
@@ -998,10 +1019,9 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .panel-title {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--fg-faint);
+  font-size: var(--fs-ui-smaller);
+  font-weight: 600;
+  color: var(--fg-muted);
   padding: var(--sp-xs) 6px var(--sp-sm);
 }
 
@@ -1016,11 +1036,16 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .backlink-title {
-  color: var(--fg);
+  color: var(--fg-soft);
+  font-size: var(--fs-ui-small);
+}
+
+.backlink:hover .backlink-title {
+  color: var(--fg-strong);
 }
 
 .backlink-path {
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -1035,7 +1060,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   align-items: center;
   gap: var(--sp-sm);
   padding: 0 var(--sp-md);
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-muted);
   background: var(--bg-side);
   border-top: 1px solid var(--border);
@@ -1112,7 +1137,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .omni-sub {
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -1155,7 +1180,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   margin-top: 14px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
 }
 
 .ask-provider {
@@ -1193,7 +1218,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
   pointer-events: none;
 }
@@ -1280,7 +1305,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .edge-label {
   fill: var(--fg-soft);
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   text-anchor: middle;
   paint-order: stroke;
   stroke: var(--bg);
@@ -1487,7 +1512,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   position: absolute;
   top: -24px;
   left: 2px;
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   font-weight: 600;
   color: var(--fg-muted);
   white-space: nowrap;
@@ -1618,7 +1643,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   gap: 5px;
   padding: 2px 6px;
   border-radius: var(--r-sm);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   font-weight: 600;
 }
 
@@ -1901,7 +1926,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .md-code,
 .md-fence {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.92em;
   background: var(--hover);
   border-radius: var(--r-sm);
@@ -1981,12 +2006,12 @@ details[open] > .tree-dir .tree-dir-arrow {
   padding: 2px 4px 2px 10px;
   background: var(--hover-soft);
   border-bottom: 1px solid var(--border);
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-muted);
 }
 
 .md-codelang {
-  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-family: var(--font-mono);
   text-transform: lowercase;
 }
 
@@ -1997,7 +2022,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   background: transparent;
   border: none;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   padding: 3px 6px;
   border-radius: var(--r-sm);
   cursor: pointer;
@@ -2072,7 +2097,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 /* ---- Markdown trong panel chat: typography như chat của extension VS Code ---- */
 .md-chat {
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   line-height: 1.6;
   color: var(--fg);
   word-break: break-word;
@@ -2156,7 +2181,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .md-chat .md-table {
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
 }
 
 .md-chat .canvas-link {
@@ -2169,7 +2194,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .canvas-file-hint {
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-faint);
   margin-top: 6px;
 }
@@ -2301,7 +2326,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .confirm-detail {
   color: var(--fg-muted);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
 }
 
 .confirm-foot {
@@ -2318,7 +2343,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   align-items: center;
   gap: var(--sp-sm);
   color: var(--fg-soft);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   cursor: pointer;
 }
 
@@ -2330,7 +2355,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 .confirm-actions button {
   padding: 7px 16px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   font-weight: 600;
   cursor: pointer;
 }
@@ -2416,7 +2441,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 .ctx-shortcut {
   color: var(--fg-faint);
   padding-left: var(--sp-lg);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
 }
 
 .ctx-caret {
@@ -2497,7 +2522,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .ct-help div {
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-muted);
   line-height: 1.9;
 }
@@ -2509,7 +2534,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 /* ---- vault gần đây (empty-state + modal 🗂) ---- */
 .recent-title {
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--fg-faint);
@@ -2553,11 +2578,11 @@ details[open] > .tree-dir .tree-dir-arrow {
 .recent-vault-name {
   color: var(--fg-strong);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
 }
 
 .recent-vault-path {
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2589,7 +2614,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .recent-empty {
   color: var(--fg-faint);
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
 }
 
 .vault-browse {
@@ -2601,7 +2626,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   color: var(--fg-soft);
   cursor: pointer;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
 }
 
 .vault-browse:hover {
@@ -2724,7 +2749,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .settings-state {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
   flex-shrink: 0;
 }
@@ -2740,13 +2765,13 @@ details[open] > .tree-dir .tree-dir-arrow {
 .settings-active {
   padding: 6px 2px 0;
   color: var(--fg-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
 }
 
 /* ---- MCP trong Settings ---- */
 .settings-hint {
   color: var(--fg-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   line-height: 1.45;
 }
 
@@ -2757,7 +2782,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-md);
   background: var(--accent-bg);
   color: var(--fg-strong);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   font-weight: 600;
   cursor: pointer;
 }
@@ -2783,7 +2808,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: flex;
   gap: 8px;
   align-items: baseline;
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-muted);
   line-height: 1.4;
 }
@@ -2794,7 +2819,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-sm);
   background: var(--hover-soft);
   color: var(--fg-strong);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
 }
 
 .mcp-row {
@@ -2812,7 +2837,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-md);
   background: transparent;
   color: var(--fg-strong);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   cursor: pointer;
 }
 
@@ -2832,7 +2857,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border: 0;
   background: none;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   text-decoration: underline dotted;
   cursor: pointer;
 }
@@ -2848,7 +2873,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   align-items: center;
   justify-content: space-between;
   padding: 4px 6px 4px 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
   background: var(--hover-soft);
 }
@@ -2864,7 +2889,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 .mcp-snippet pre {
   margin: 0;
   padding: 8px 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   line-height: 1.4;
   white-space: pre-wrap;
   word-break: break-all;
@@ -2906,12 +2931,12 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .history-time {
   color: var(--fg);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
 }
 
 .history-meta {
   color: var(--fg-faint);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
 }
 
 .history-src {
@@ -2920,7 +2945,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: 999px;
   background: var(--accent-bg);
   color: var(--accent);
-  font-size: 10.5px;
+  font-size: var(--fs-ui-tiny);
   font-weight: 600;
 }
 
@@ -2939,8 +2964,8 @@ details[open] > .tree-dir .tree-dir-arrow {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  font-family: Consolas, monospace;
-  font-size: 12.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui-small);
   line-height: 1.5;
   white-space: pre-wrap;
   color: var(--fg-soft);
@@ -3010,7 +3035,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 .prompt-title {
   padding: var(--sp-md) 14px var(--sp-xs);
   color: var(--fg-soft);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
 }
 
 .prompt-modal > input {
@@ -3019,7 +3044,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .prompt-hint {
   padding: 0 14px;
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-faint);
 }
 
@@ -3045,7 +3070,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .chat-title {
   flex: 1;
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   font-weight: 600;
   color: var(--fg-soft);
 }
@@ -3078,7 +3103,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .chat-empty {
   color: var(--fg-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   line-height: 1.55;
   display: flex;
   flex-direction: column;
@@ -3093,7 +3118,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   padding: 7px 10px;
   border-radius: var(--r-md);
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
 }
 
 .chat-chip:hover {
@@ -3105,7 +3130,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   max-width: 95%;
   padding: 7px 10px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   line-height: 1.55;
 }
 
@@ -3129,7 +3154,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 }
 
 .chat-provider {
-  font-size: 10.5px;
+  font-size: var(--fs-ui-tiny);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--fg-faint);
@@ -3146,7 +3171,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   align-items: center;
   gap: var(--sp-sm);
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   font-style: italic;
   padding: var(--sp-xs) 2px;
   word-break: break-word;
@@ -3180,7 +3205,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-muted);
   cursor: pointer;
   white-space: nowrap;
@@ -3202,7 +3227,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-md);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   padding: var(--sp-sm);
   outline: none;
 }
@@ -3284,14 +3309,14 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   font-weight: 600;
   color: var(--fg-soft);
 }
 
 .term-hint {
   flex: 1;
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   color: var(--fg-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -3352,7 +3377,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-md);
   box-shadow: var(--shadow-card);
   color: var(--accent-strong);
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   cursor: pointer;
 }
 
@@ -3362,7 +3387,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .sel-kbd {
   color: var(--fg-faint);
-  font-size: 10.5px;
+  font-size: var(--fs-ui-tiny);
 }
 
 .sel-pop {
@@ -3381,7 +3406,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   display: flex;
   align-items: center;
   gap: var(--sp-sm);
-  font-size: 12px;
+  font-size: var(--fs-ui-smaller);
   color: var(--fg-soft);
 }
 
@@ -3408,7 +3433,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-md);
   color: var(--fg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-ui-small);
   padding: 7px var(--sp-sm);
   outline: none;
 }
@@ -3428,7 +3453,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border: 1px solid var(--border);
   border-radius: 9999px;
   color: var(--fg-soft);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   padding: 4px 9px;
   cursor: pointer;
 }
@@ -3456,7 +3481,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   align-items: center;
   gap: 6px;
   color: var(--fg-faint);
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
 }
 
 .sel-tochat {
@@ -3464,7 +3489,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   color: var(--fg-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   padding: 4px 9px;
   cursor: pointer;
   white-space: nowrap;
@@ -3477,7 +3502,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .sel-error {
   color: var(--danger);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   word-break: break-word;
 }
 
@@ -3495,7 +3520,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 .chat-attach-head {
   display: flex;
   align-items: center;
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   color: var(--accent-strong);
 }
 
@@ -3520,7 +3545,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .chat-chip.mini {
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   border-radius: 9999px;
 }
 
@@ -3530,8 +3555,8 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-left: 2px solid var(--accent-border);
   padding: 2px 0 2px var(--sp-sm);
   color: var(--fg-muted);
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui-smaller);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -3556,36 +3581,33 @@ details[open] > .tree-dir .tree-dir-arrow {
  * Cỡ mặc định 18px nằm giữa thang 18–22px của DESIGN.md; từng cụm điều khiển
  * chỉnh riêng bên dưới. */
 .lucide {
-  width: 18px;
-  height: 18px;
+  width: var(--icon-m);
+  height: var(--icon-m);
   flex-shrink: 0;
 }
 
-.ribbon .lucide {
-  width: 20px;
-  height: 20px;
+.ribbon .lucide,
+.note-header button .lucide {
+  width: var(--icon-m);
+  height: var(--icon-m);
 }
 
 .sidebar-head .lucide,
-.note-header button .lucide {
-  width: 17px;
-  height: 17px;
+.nav-btn .lucide,
+.chat-head .lucide,
+.term-head .lucide {
+  width: var(--icon-s);
+  height: var(--icon-s);
 }
 
 .tab .lucide,
 .tab-close .lucide,
-.tab-add .lucide {
-  width: 14px;
-  height: 14px;
-}
-
-.chat-head .lucide,
-.term-head .lucide,
+.tab-add .lucide,
 .sel-pop-head button .lucide,
 .chat-attach-head button .lucide,
 .recent-vault-forget .lucide {
-  width: 15px;
-  height: 15px;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
 }
 
 .chat-chip .lucide,
@@ -3626,7 +3648,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 /* ---- chọn theme trong Settings ---- */
 .settings-section {
-  font-size: 11px;
+  font-size: var(--fs-ui-tiny);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -3651,7 +3673,7 @@ details[open] > .tree-dir .tree-dir-arrow {
   border-radius: var(--r-md);
   color: var(--fg-soft);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-ui-small);
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s;
 }
@@ -3760,7 +3782,7 @@ details[open] > .tree-dir .tree-dir-arrow {
 
 .doc-backlinks-head {
   color: var(--fg-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-ui-smaller);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: var(--sp-xs);

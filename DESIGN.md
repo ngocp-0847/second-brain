@@ -70,21 +70,26 @@ colorsLight:
   on-sticky: "#1B1E28"
 typography:
   body:
-    fontFamily: Segoe UI, system-ui, sans-serif
+    fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
     fontSize: 14px
     lineHeight: 1.5
+  ui-small:
+    fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
+    fontSize: 13px
+  ui-smaller:
+    fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
+    fontSize: 12px
   editor:
-    fontFamily: Segoe UI, system-ui, sans-serif
-    fontSize: 15.5px
-    lineHeight: 1.65
+    fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
+    fontSize: 16px
+    lineHeight: 1.6
   mono:
     fontFamily: Cascadia Code, Consolas, monospace
     fontSize: 13px
   panel-title:
-    fontFamily: Segoe UI, system-ui, sans-serif
-    fontSize: 11px
+    fontFamily: Segoe UI Variable Text, Segoe UI, system-ui, sans-serif
+    fontSize: 12px
     fontWeight: 600
-    letterSpacing: 0.08em
 spacing:
   xs: 4px
   sm: 8px
@@ -139,9 +144,11 @@ Quy tắc khi đặt giá trị cho theme mới:
 
 ## Typography
 
-- Một font UI duy nhất (Segoe UI/system-ui); code dùng Cascadia/Consolas. Không thêm font.
-- Editor lớn hơn UI (15.5px vs 14px) vì là nơi đọc/viết chính.
-- Tiêu đề panel (backlinks, canvas…) dùng kiểu `panel-title`: uppercase, 11px, letter-spacing rộng, màu `fg-faint`.
+- Một font UI duy nhất (Segoe UI Variable Text → Segoe UI → system-ui); code dùng Cascadia/Consolas. Không thêm font. Khai báo qua `--font-ui`, `--font-text`, `--font-mono`.
+- Thang chữ theo Obsidian, khai báo bằng token: `--fs-ui-smaller` 12px (meta, status bar, phụ chú), `--fs-ui-small` 13px (sidebar, tab, header, chat), `--fs-ui-medium` 15px, `--fs-text` 16px (nội dung note), `--fs-ui-tiny` 11px chỉ cho badge. **Không dùng cỡ lẻ** (11.5, 12.5, 13.5px).
+- Tiêu đề trong note theo tỉ lệ của Obsidian: H1 1.618em (700), H2 1.462em, H3 1.318em, H4 1.188em, H5 1.076em, H6 1em (600). Inline title cùng cỡ H1.
+- Tiêu đề panel (backlinks, canvas…) dùng kiểu `panel-title`: 12px, đậm 600, màu `fg-muted`, không viết hoa.
+- Sidebar: chữ màu `fg-soft` (muted), trỏ chuột thì sáng lên `fg-strong`; file đang mở là nền `hover` trung tính + chữ `fg-strong` — accent để dành cho vùng chọn nhiều và đích thả.
 
 ## Layout
 
@@ -162,7 +169,7 @@ Bo góc theo thang `rounded`: 6px cho phần tử nhỏ (nút, item), 8px cho kh
 - **button-primary**: nền `accent-bg`, viền `accent-border`, chữ `accent-strong` — dùng cho hành động chính duy nhất trong một ngữ cảnh (Áp dụng, Lưu thành note).
 - **button-ghost**: trong suốt, hover mới hiện nền `#ffffff14` — dùng cho icon và hành động phụ.
 - **modal**: nền `bg-panel`, viền `border`, bo `lg`, overlay `#00000066`.
-- Icon dùng **SVG stroke 1.5–2px, currentColor**, cỡ 18–22px — **không dùng emoji làm icon ở bất kỳ đâu**. Emoji màu không ăn `currentColor` nên không đổi theo theme và không đồng bộ với SVG. Nguồn icon duy nhất: Lucide, khai báo lại theo tên ngữ nghĩa trong `ui/src/icons.tsx`; stroke-width đặt một lần qua `LucideProvider`, cỡ đặt bằng CSS.
+- Icon dùng **SVG stroke 1.75px, currentColor**, cỡ theo token: `--icon-m` 18px (ribbon, nút của note), `--icon-s` 16px (thanh công cụ sidebar, chat), `--icon-xs` 14px (tab, chip) — nút icon có màu `fg-muted`, hover lên `fg-strong` — **không dùng emoji làm icon ở bất kỳ đâu**. Emoji màu không ăn `currentColor` nên không đổi theo theme và không đồng bộ với SVG. Nguồn icon duy nhất: Lucide, khai báo lại theo tên ngữ nghĩa trong `ui/src/icons.tsx`; stroke-width đặt một lần qua `LucideProvider`, cỡ đặt bằng CSS.
 
 ## Do's and Don'ts
 
