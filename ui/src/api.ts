@@ -83,6 +83,10 @@ export const api = {
   duplicateNote: (path: string) => invoke<string>("duplicate_note", { path }),
   /** Đổi tên/di chuyển file không phải note (canvas…). Trả path mới. */
   renameFile: (from: string, to: string) => invoke<string>("rename_file", { from, to }),
+  /** Thứ tự sắp tay (`.brain/order.json`): path folder → tên con. */
+  treeOrderGet: () => invoke<Record<string, string[]>>("tree_order_get"),
+  /** Ghi thứ tự của một/nhiều folder trong một lần ghi; mảng rỗng = bỏ. */
+  treeOrderSet: (folders: Record<string, string[]>) => invoke<void>("tree_order_set", { folders }),
   /** Đường dẫn tuyệt đối dạng native; path rỗng = thư mục gốc vault. */
   absPath: (path: string) => invoke<string>("abs_path", { path }),
   revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),

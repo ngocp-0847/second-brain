@@ -279,6 +279,7 @@ impl Vault {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::rename(&old_abs, &new_abs)?;
+        crate::order::update_quiet(&self.root, |o| o.on_move(&old_norm, &new_norm, false));
 
         // Target mới: dùng stem nếu không đụng độ với note khác, ngược lại dùng path đầy đủ.
         let new_stem = Path::new(&new_norm)
@@ -413,6 +414,7 @@ impl Vault {
             std::fs::create_dir_all(p)?;
         }
         std::fs::rename(&old_abs, &new_abs)?;
+        crate::order::update_quiet(&self.root, |o| o.on_move(old_rel, new_rel, true));
         self.index()?;
         Ok(())
     }
@@ -421,6 +423,7 @@ impl Vault {
     pub fn trash_note(&mut self, rel: &str) -> Result<()> {
         let abs = self.abs_path(rel)?;
         std::fs::rename(&abs, self.trash_target(rel, "note.md")?)?;
+        crate::order::update_quiet(&self.root, |o| o.on_remove(rel, false));
         self.index()?;
         Ok(())
     }
@@ -436,6 +439,7 @@ impl Vault {
             anyhow::bail!("không phải thư mục: {rel_norm}");
         }
         std::fs::rename(&abs, self.trash_target(&rel_norm, "folder")?)?;
+        crate::order::update_quiet(&self.root, |o| o.on_remove(&rel_norm, true));
         self.index()?;
         Ok(())
     }
@@ -456,6 +460,7 @@ impl Vault {
             dst_rel = format!("{stem} {i}.{ext}");
         }
         std::fs::copy(&src, self.root.join(&dst_rel))?;
+        crate::order::update_quiet(&self.root, |o| o.insert_after(&rel_norm, &dst_rel));
         self.index()?;
         Ok(dst_rel)
     }

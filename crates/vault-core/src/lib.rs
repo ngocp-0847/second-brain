@@ -4,6 +4,7 @@
 //! tái tạo được hoàn toàn từ file gốc.
 
 pub mod db;
+pub mod order;
 pub mod parser;
 pub mod proc;
 pub mod vault;

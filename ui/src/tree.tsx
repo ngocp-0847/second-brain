@@ -10,8 +10,11 @@ import {
   dirCompare,
   fileCompare,
   fileName,
+  manualCompare,
+  orderEntry,
   rangeBetween,
   type FileTimes,
+  type TreeOrder,
   type TreeSort,
 } from "./treesort";
 
@@ -33,19 +36,42 @@ interface DirNode {
   files: TreeFile[];
 }
 
-function sortTree(root: DirNode, sort: TreeSort, times: FileTimes) {
+function sortTree(root: DirNode, sort: TreeSort, times: FileTimes, order: TreeOrder) {
   const dc = dirCompare(sort);
   const dirCmp = (a: DirNode, b: DirNode) => dc(a.name, b.name);
   const fileCmp = fileCompare<TreeFile>(sort, times);
+  const dirEntry = (d: DirNode) => `${d.name}/`;
+  const fileEntry = (f: TreeFile) => orderEntry(f.path, false);
   const walk = (d: DirNode) => {
-    d.dirs.sort(dirCmp);
-    d.files.sort(fileCmp);
+    // Thủ công: folder nào chưa từng kéo thì không có mảng → về A → Z.
+    const list = sort === "manual" ? order[d.path] : undefined;
+    d.dirs.sort(manualCompare(list, dirEntry, dirCmp));
+    d.files.sort(manualCompare(list, fileEntry, fileCmp));
     d.dirs.forEach(walk);
   };
   walk(root);
 }
 
-function buildTree(notes: TreeFile[], dirs: string[], sort: TreeSort, times: FileTimes): DirNode {
+/** Folder `path` trong cây đã dựng (null nếu không có / đang bị lọc mất). */
+function findDir(root: DirNode, path: string): DirNode | null {
+  let node: DirNode | undefined = root;
+  if (!path) return root;
+  let acc = "";
+  for (const seg of path.split("/")) {
+    acc = acc ? `${acc}/${seg}` : seg;
+    node = node.dirs.find((d) => d.path === acc);
+    if (!node) return null;
+  }
+  return node;
+}
+
+function buildTree(
+  notes: TreeFile[],
+  dirs: string[],
+  sort: TreeSort,
+  times: FileTimes,
+  order: TreeOrder,
+): DirNode {
   const root: DirNode = { name: "", path: "", dirs: [], files: [] };
   const dirMap = new Map<string, DirNode>([["", root]]);
 
@@ -65,7 +91,7 @@ function buildTree(notes: TreeFile[], dirs: string[], sort: TreeSort, times: Fil
     const idx = n.path.lastIndexOf("/");
     getDir(idx >= 0 ? n.path.slice(0, idx) : "").files.push(n);
   }
-  sortTree(root, sort, times);
+  sortTree(root, sort, times, order);
   return root;
 }
 
@@ -241,6 +267,9 @@ function FileRow(props: RowCtx & { f: TreeFile }) {
       }}
       // Dùng cho "Hiện trong sidebar": tìm đúng dòng để cuộn tới.
       data-path={f().path}
+      // Vùng thả trước/sau dòng này (dnd chỉ dùng khi cây bật [data-slots]).
+      data-slot={props.flat ? undefined : f().path}
+      data-slot-kind="file"
       // Shift+click: chặn trình duyệt bôi đen chữ giữa hai lần bấm. preventDefault
       // giữ nguyên focus cũ (editor) nên blur tay, để Delete/Esc sau đó tác động
       // lên vùng chọn chứ không phải lên chữ trong editor.
@@ -319,7 +348,19 @@ function Dir(props: DirProps) {
               class="tree-dir"
               // Cho "bấm breadcrumb → nhảy tới folder" tìm được đúng dòng.
               data-dir={d().path}
-              classList={{ "drop-target": dropDir() === d().path }}
+              data-slot={d().path}
+              data-slot-kind="dir"
+              classList={{ "drop-target": dropDir() === d().path, dragging: dragPath() === d().path }}
+              // Kéo folder: thả vào folder khác để di chuyển, hoặc cạnh folder
+              // khác để sắp thứ tự.
+              onPointerDown={(e) => {
+                if (e.shiftKey) return;
+                beginDrag(e, d().path, d().name, true);
+              }}
+              // Vừa kéo xong thì click sinh ra sau pointerup đừng bung/thu folder.
+              onClick={(e) => {
+                if (consumeDragClick()) e.preventDefault();
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -384,6 +425,10 @@ export function Tree(props: {
   /** File liên quan của một path (link đi + backlink + ảnh nhúng) — bật cây con
    *  bung được tới 3 tầng dưới mỗi dòng. */
   relations?: (path: string) => Rel[];
+  /** Thứ tự sắp tay (`.brain/order.json`) — chỉ dùng khi sort = "manual". */
+  order?: TreeOrder;
+  /** Nhận hàm tra thứ tự đang hiện của một folder (để tính thứ tự mới khi thả). */
+  onApi?: (api: TreeApi) => void;
 }) {
   // Các dòng đang bung cây liên quan. Chỉ sống trong phiên, không lưu.
   const [expanded, setExpanded] = createSignal<Set<string>>(new Set());
@@ -409,8 +454,25 @@ export function Tree(props: {
   const tree = createMemo(() =>
     props.flat
       ? null
-      : buildTree(filtered(), filtering() ? [] : props.dirs, sort(), props.times ?? {}),
+      : buildTree(
+          filtered(),
+          filtering() ? [] : props.dirs,
+          sort(),
+          props.times ?? {},
+          props.order ?? {},
+        ),
   );
+  props.onApi?.({
+    entriesOf: (dir) => {
+      const t = tree();
+      const node = t && findDir(t, dir);
+      if (!node) return null;
+      return [
+        ...node.dirs.map((d) => orderEntry(d.path, true)),
+        ...node.files.map((f) => orderEntry(f.path, false)),
+      ];
+    },
+  });
   const flatList = createMemo(() =>
     props.flat ? [...filtered()].sort(fileCompare<TreeFile>(sort(), props.times ?? {})) : [],
   );
@@ -457,6 +519,8 @@ export function Tree(props: {
       // Thả ra vùng trống = đưa file về gốc vault. data-drop-dir="" phải ở
       // NGOÀI cùng để closest() của folder con thắng trước.
       data-drop-dir=""
+      // Sắp thứ tự bằng kéo-thả chỉ có nghĩa khi thấy đủ cây: không lọc, không phẳng.
+      data-slots={props.flat || filtering() ? undefined : ""}
       classList={{ "drop-target": dropDir() === "", "tree-flat": !!props.flat }}
       // Note/folder đã stopPropagation, nên tới đây chỉ còn chuột phải vào
       // khoảng trống — kể cả khi rơi vào .tree-indent của một folder.
@@ -492,3 +556,9 @@ export function Tree(props: {
 }
 
 const EMPTY = new Set<string>();
+
+export interface TreeApi {
+  /** Mục con của folder theo thứ tự đang hiện ("tên/" cho folder, tên file kèm
+   *  đuôi cho file). null nếu folder không có trong cây. */
+  entriesOf: (dir: string) => string[] | null;
+}

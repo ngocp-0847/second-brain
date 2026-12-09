@@ -534,7 +534,8 @@ details[open] > .tree-dir .tree-dir-arrow {
 /* Dòng đang bị kéo: tô đậm hơn .active và viền gạch để đọc ra "chỗ này đã được
  * nhấc lên", nội dung thật thì đang nằm trên bóng theo con trỏ. Đặt sau .active
  * nên thắng khi file đang kéo cũng là file đang mở. */
-.tree-file.dragging {
+.tree-file.dragging,
+.tree-dir.dragging {
   background: var(--accent-bg-hover);
   color: var(--accent-strong);
   outline: 1px dashed var(--accent-border);
@@ -676,6 +677,31 @@ details[open] > .tree-dir .tree-dir-arrow {
  *
  * Vị trí đặt bằng left/top (JS ghi mỗi pointermove), nên transform để dành
  * riêng cho hiệu ứng nhấc-lên — hai thứ không tranh nhau. */
+/* Vạch chỉ vị trí thả khi kéo để sắp thứ tự: một phần tử fixed, chỉ đổi
+ * transform/width theo dòng đang rê — không gây layout cho cây. */
+.drop-line {
+  position: fixed;
+  left: 0;
+  top: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 1000;
+}
+.drop-line::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--bg);
+  box-sizing: border-box;
+}
+
 .drag-ghost {
   position: fixed;
   z-index: 70;
