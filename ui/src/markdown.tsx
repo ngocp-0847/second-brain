@@ -1,13 +1,20 @@
-// Render markdown ở chế độ CHỈ ĐỌC cho các chỗ không dựng nổi CodeMirror:
-// card trên canvas (một canvas có thể có hàng chục card — mỗi card một EditorView
-// thì quá nặng). Chỉ phủ tập cú pháp hay dùng trong một ghi chú ngắn; muốn đầy đủ
-// (mermaid, bảng, footnote…) thì mở note ra trong editor chính.
+// Render markdown ở chế độ CHỈ ĐỌC cho các chỗ không dựng nổi CodeMirror: card
+// trên canvas (một canvas có thể có hàng chục card — mỗi card một EditorView thì
+// quá nặng) và tin nhắn agent trong panel chat. Parser ở ./mdparse (GFM hay dùng:
+// list lồng, bảng, code fence có tô màu…); muốn đầy đủ (mermaid, footnote…) thì
+// mở note ra trong editor chính.
 //
 // Link (wikilink, URL, markdown link) tách riêng ở `LinkifiedText` vì cần gọi
 // api.resolveLink — inline formatter bên dưới chạy TRƯỚC nó và chừa nguyên phần
 // link lại cho nó xử lý.
-import { createMemo, For, Match, Show, Switch } from "solid-js";
+import { LanguageDescription } from "@codemirror/language";
+import { languages } from "@codemirror/language-data";
+import type { Parser } from "@lezer/common";
+import { classHighlighter, highlightCode } from "@lezer/highlight";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { api } from "./api";
+import { IconCopy, IconOk } from "./icons";
+import { inlineSpans, parseBlocks, type Block, type ListItem } from "./mdparse";
 
 const LINKIFY =
   /(!?\[\[([^\[\]]+?)\]\])|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(https?:\/\/[^\s<>"')\]]+)/g;
@@ -89,51 +96,51 @@ export function LinkifiedText(props: {
   );
 }
 
-// ---- inline: **đậm**, *nghiêng*, `code`, ~~gạch~~ ----
+// ---- inline ----
 
-type Span =
-  | { t: "plain"; s: string }
-  | { t: "strong" | "em" | "code" | "del"; s: string };
-
-// Thứ tự quan trọng: `**` phải đứng trước `*`, nếu không `*` nuốt mất một dấu sao.
-const INLINE = /(\*\*|__)(.+?)\1|(~~)(.+?)\3|(`)([^`]+?)\5|(\*|_)(.+?)\7/g;
-
-function inlineSpans(text: string): Span[] {
-  const out: Span[] = [];
-  let last = 0;
-  for (const m of text.matchAll(INLINE)) {
-    if (m.index! > last) out.push({ t: "plain", s: text.slice(last, m.index) });
-    if (m[2] !== undefined) out.push({ t: "strong", s: m[2] });
-    else if (m[4] !== undefined) out.push({ t: "del", s: m[4] });
-    else if (m[6] !== undefined) out.push({ t: "code", s: m[6] });
-    else out.push({ t: "em", s: m[8] });
-    last = m.index! + m[0].length;
-  }
-  if (last < text.length) out.push({ t: "plain", s: text.slice(last) });
-  return out;
-}
+/** Path vault trong `code` (vd. `Daily/0912.md`) — agent hay nhắc file kiểu này. */
+const NOTE_PATH = /^[^\s`<>|:*?"][^`<>|:*?"]*\.md$/i;
 
 /** Một đoạn text: format inline rồi mới linkify phần chữ thường. */
-function Inline(props: { text: string; onOpenNote: (path: string) => void }) {
+function Inline(props: { text: string; onOpenNote: (path: string) => void; linkPaths?: boolean }) {
   const spans = createMemo(() => inlineSpans(props.text));
+  const openPath = async (p: string) => {
+    const hit = await api.resolveLink(p).catch(() => null);
+    if (hit) props.onOpenNote(hit);
+  };
+  const Nested = (p: { s: string }) => (
+    <Inline text={p.s} onOpenNote={props.onOpenNote} linkPaths={props.linkPaths} />
+  );
   return (
     <For each={spans()}>
       {(s) =>
         s.t === "plain" ? (
           <LinkifiedText text={s.s} onOpenNote={props.onOpenNote} />
+        ) : s.t === "br" ? (
+          <br />
         ) : s.t === "code" ? (
-          <code class="md-code">{s.s}</code>
+          props.linkPaths && NOTE_PATH.test(s.s) ? (
+            <code
+              class="md-code md-code-link"
+              title={`Mở ${s.s}`}
+              onClick={() => void openPath(s.s)}
+            >
+              {s.s}
+            </code>
+          ) : (
+            <code class="md-code">{s.s}</code>
+          )
         ) : s.t === "strong" ? (
           <strong>
-            <Inline text={s.s} onOpenNote={props.onOpenNote} />
+            <Nested s={s.s} />
           </strong>
         ) : s.t === "del" ? (
           <del>
-            <Inline text={s.s} onOpenNote={props.onOpenNote} />
+            <Nested s={s.s} />
           </del>
         ) : (
           <em>
-            <Inline text={s.s} onOpenNote={props.onOpenNote} />
+            <Nested s={s.s} />
           </em>
         )
       }
@@ -141,166 +148,210 @@ function Inline(props: { text: string; onOpenNote: (path: string) => void }) {
   );
 }
 
-// ---- block: heading, bullet, số thứ tự, trích dẫn, code fence, checkbox ----
+// ---- code block: tô màu cú pháp bằng parser Lezer của CodeMirror ----
 
-interface ListItem {
-  s: string;
-  /** undefined = không phải checkbox. */
-  done?: boolean;
+interface Tok {
+  text: string;
+  cls: string;
 }
 
-type Block =
-  | { t: "h"; level: number; s: string }
-  | { t: "p"; s: string }
-  | { t: "quote"; s: string }
-  | { t: "fence"; s: string }
-  | { t: "list"; ordered: boolean; items: ListItem[] };
+// Parser của từng ngôn ngữ nạp lười (language-data) và nhớ lại cho lần sau.
+const parserCache = new Map<string, Promise<Parser | null>>();
 
-function parseBlocks(src: string): Block[] {
-  const lines = src.split("\n");
-  const out: Block[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-
-    // ```code``` — gom tới fence đóng, hoặc hết văn bản nếu người dùng chưa đóng.
-    if (/^\s*```/.test(line)) {
-      const body: string[] = [];
-      i++;
-      while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
-      i++;
-      out.push({ t: "fence", s: body.join("\n") });
-      continue;
-    }
-
-    const h = line.match(/^(#{1,6})\s+(.*)$/);
-    if (h) {
-      out.push({ t: "h", level: h[1].length, s: h[2] });
-      i++;
-      continue;
-    }
-
-    const q = line.match(/^\s*>\s?(.*)$/);
-    if (q) {
-      const body = [q[1]];
-      i++;
-      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
-        body.push(lines[i++].replace(/^\s*>\s?/, ""));
-      }
-      out.push({ t: "quote", s: body.join("\n") });
-      continue;
-    }
-
-    const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
-    const num = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    if (bullet || num) {
-      const ordered = !bullet;
-      const items: ListItem[] = [];
-      while (i < lines.length) {
-        const m = ordered
-          ? lines[i].match(/^\s*\d+[.)]\s+(.*)$/)
-          : lines[i].match(/^\s*[-*+]\s+(.*)$/);
-        if (!m) break;
-        const box = m[1].match(/^\[([ xX])\]\s+(.*)$/);
-        items.push(box ? { s: box[2], done: box[1] !== " " } : { s: m[1] });
-        i++;
-      }
-      out.push({ t: "list", ordered, items });
-      continue;
-    }
-
-    // Đoạn văn: gom các dòng liền nhau, dòng trống kết thúc đoạn.
-    if (!line.trim()) {
-      i++;
-      continue;
-    }
-    const para = [line];
-    i++;
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !/^(\s*```|#{1,6}\s|\s*>|\s*[-*+]\s|\s*\d+[.)]\s)/.test(lines[i])
-    ) {
-      para.push(lines[i++]);
-    }
-    out.push({ t: "p", s: para.join("\n") });
+function loadParser(lang: string): Promise<Parser | null> {
+  let p = parserCache.get(lang);
+  if (!p) {
+    const desc = LanguageDescription.matchLanguageName(languages, lang, true);
+    p = desc
+      ? desc.load().then((s) => s.language.parser, () => null)
+      : Promise.resolve(null);
+    parserCache.set(lang, p);
   }
-  return out;
+  return p;
 }
 
-/** Markdown chỉ đọc. `text` rỗng → không render gì (chỗ gọi tự lo placeholder). */
-export function Markdown(props: { text: string; onOpenNote: (path: string) => void }) {
-  const blocks = createMemo(() => parseBlocks(props.text));
+/** Code dài quá thì thôi tô màu — chỉ để đọc, không đáng tốn parse. */
+const HIGHLIGHT_MAX = 20_000;
+
+async function highlight(code: string, lang: string): Promise<Tok[] | null> {
+  if (!lang || code.length > HIGHLIGHT_MAX) return null;
+  const parser = await loadParser(lang);
+  if (!parser) return null;
+  const toks: Tok[] = [];
+  highlightCode(
+    code,
+    parser.parse(code),
+    classHighlighter,
+    (text, cls) => toks.push({ text, cls }),
+    () => toks.push({ text: "\n", cls: "" }),
+  );
+  return toks;
+}
+
+/** Tên hiển thị trên header của code block. */
+const LANG_LABEL: Record<string, string> = {
+  ts: "typescript", js: "javascript", py: "python", sh: "bash", rs: "rust",
+  yml: "yaml", md: "markdown", "": "text",
+};
+
+function CodeBlock(props: { lang: string; code: string; header?: boolean }) {
+  const [toks, setToks] = createSignal<Tok[] | null>(null);
+  const [copied, setCopied] = createSignal(false);
+  createEffect(() => {
+    const code = props.code;
+    const lang = props.lang;
+    setToks(null);
+    void highlight(code, lang).then((t) => {
+      // Props đổi trong lúc đang parse thì bỏ kết quả cũ.
+      if (t && props.code === code && props.lang === lang) setToks(t);
+    });
+  });
+  const copy = async () => {
+    await navigator.clipboard.writeText(props.code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  };
+  const body = (
+    <pre class="md-fence">
+      <code>
+        <Show when={toks()} fallback={props.code}>
+          {(t) => (
+            <For each={t()}>
+              {(k) => (k.cls ? <span class={k.cls}>{k.text}</span> : k.text)}
+            </For>
+          )}
+        </Show>
+      </code>
+    </pre>
+  );
   return (
-    <div class="md">
-      <For each={blocks()}>
-        {(b) => (
-          <Switch>
-            <Match when={b.t === "fence" ? b : null}>
-              {(f) => <pre class="md-fence">{f().s}</pre>}
-            </Match>
-            <Match when={b.t === "list" ? b : null}>
-              {(l) => <MdList block={l()} onOpenNote={props.onOpenNote} />}
-            </Match>
-            <Match when={b.t === "h" ? b : null}>
-              {(h) => (
-                <div class={`md-h md-h${h().level}`}>
-                  <Inline text={h().s} onOpenNote={props.onOpenNote} />
-                </div>
-              )}
-            </Match>
-            <Match when={b.t === "quote" ? b : null}>
-              {(q) => (
-                <blockquote class="md-quote">
-                  <Inline text={q().s} onOpenNote={props.onOpenNote} />
-                </blockquote>
-              )}
-            </Match>
-            <Match when={b.t === "p" ? b : null}>
-              {(p) => (
-                <p class="md-p">
-                  <Inline text={p().s} onOpenNote={props.onOpenNote} />
-                </p>
-              )}
-            </Match>
-          </Switch>
-        )}
-      </For>
-    </div>
+    <Show when={props.header} fallback={body}>
+      <div class="md-codeblock">
+        <div class="md-codehead">
+          <span class="md-codelang">{LANG_LABEL[props.lang] ?? props.lang}</span>
+          <button class="md-copy" title="Copy code" onClick={() => void copy()}>
+            {copied() ? <IconOk /> : <IconCopy />}
+            {copied() ? "Đã copy" : "Copy"}
+          </button>
+        </div>
+        {body}
+      </div>
+    </Show>
   );
 }
 
-function MdList(props: {
-  block: { ordered: boolean; items: ListItem[] };
+// ---- block ----
+
+interface RenderOpts {
   onOpenNote: (path: string) => void;
-}) {
+  /** Code block có thanh tên ngôn ngữ + nút Copy (panel chat). */
+  codeHeader?: boolean;
+  /** `path/note.md` trong inline code bấm được để mở note (panel chat). */
+  linkPaths?: boolean;
+}
+
+function Blocks(props: RenderOpts & { blocks: Block[] }) {
+  const inline = (s: string) => (
+    <Inline text={s} onOpenNote={props.onOpenNote} linkPaths={props.linkPaths} />
+  );
+  return (
+    <For each={props.blocks}>
+      {(b) => (
+        <Switch>
+          <Match when={b.t === "fence" ? b : null}>
+            {(f) => <CodeBlock lang={f().lang} code={f().s} header={props.codeHeader} />}
+          </Match>
+          <Match when={b.t === "list" ? b : null}>
+            {(l) => <MdList {...props} block={l()} />}
+          </Match>
+          <Match when={b.t === "h" ? b : null}>
+            {(h) => <div class={`md-h md-h${h().level}`}>{inline(h().s)}</div>}
+          </Match>
+          <Match when={b.t === "quote" ? b : null}>
+            {(q) => (
+              <blockquote class="md-quote">
+                <Blocks {...props} blocks={q().children} />
+              </blockquote>
+            )}
+          </Match>
+          <Match when={b.t === "table" ? b : null}>
+            {(t) => (
+              <div class="md-table-wrap">
+                <table class="md-table">
+                  <thead>
+                    <tr>
+                      <For each={t().head}>
+                        {(c, k) => <th style={{ "text-align": t().align[k()] ?? undefined }}>{inline(c)}</th>}
+                      </For>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={t().rows}>
+                      {(r) => (
+                        <tr>
+                          <For each={r}>
+                            {(c, k) => <td style={{ "text-align": t().align[k()] ?? undefined }}>{inline(c)}</td>}
+                          </For>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Match>
+          <Match when={b.t === "hr"}>
+            <hr class="md-hr" />
+          </Match>
+          <Match when={b.t === "p" ? b : null}>
+            {(p) => <p class="md-p">{inline(p().s)}</p>}
+          </Match>
+        </Switch>
+      )}
+    </For>
+  );
+}
+
+function MdList(props: RenderOpts & { block: Extract<Block, { t: "list" }> }) {
+  const item = (it: ListItem) => (
+    <li classList={{ done: it.done, task: it.done !== undefined }}>
+      <Show when={it.done !== undefined}>
+        <input type="checkbox" checked={it.done} disabled />
+      </Show>
+      <Inline text={it.s} onOpenNote={props.onOpenNote} linkPaths={props.linkPaths} />
+      <Show when={it.children.length}>
+        <Blocks {...props} blocks={it.children} />
+      </Show>
+    </li>
+  );
   return (
     <Show
       when={props.block.ordered}
       fallback={
-        <ul class="md-list">
-          <For each={props.block.items}>
-            {(it) => (
-              <li classList={{ done: it.done }}>
-                <Show when={it.done !== undefined}>
-                  <input type="checkbox" checked={it.done} disabled />
-                </Show>
-                <Inline text={it.s} onOpenNote={props.onOpenNote} />
-              </li>
-            )}
-          </For>
+        <ul class="md-list" classList={{ "md-tasks": props.block.items.some((x) => x.done !== undefined) }}>
+          <For each={props.block.items}>{item}</For>
         </ul>
       }
     >
-      <ol class="md-list">
-        <For each={props.block.items}>
-          {(it) => (
-            <li>
-              <Inline text={it.s} onOpenNote={props.onOpenNote} />
-            </li>
-          )}
-        </For>
+      <ol class="md-list" start={props.block.start}>
+        <For each={props.block.items}>{item}</For>
       </ol>
     </Show>
+  );
+}
+
+/** Markdown chỉ đọc. `text` rỗng → không render gì (chỗ gọi tự lo placeholder). */
+export function Markdown(
+  props: RenderOpts & {
+    text: string;
+    /** Class thêm cho khung ngoài, vd. "md-chat" để đổi typography. */
+    class?: string;
+  },
+) {
+  const blocks = createMemo(() => parseBlocks(props.text));
+  return (
+    <div class={props.class ? `md ${props.class}` : "md"}>
+      <Blocks {...props} blocks={blocks()} />
+    </div>
   );
 }

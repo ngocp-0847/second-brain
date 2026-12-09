@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { IconAgent, IconAttach, IconClose, IconLink, IconPin, IconRestart, IconTree, IconAi } from "./icons";
 import { api } from "./api";
+import { Markdown } from "./markdown";
 
 interface Msg {
   role: "user" | "agent";
@@ -60,6 +61,8 @@ export function ChatPanel(props: {
   onClearSelection: () => void;
   onVaultChanged: () => Promise<void>;
   onClose: () => void;
+  /** Bấm wikilink / `path.md` trong câu trả lời của agent → mở note đó. */
+  onOpenNote: (path: string) => void;
 }) {
   const [msgs, setMsgs] = createSignal<Msg[]>([]);
   const [input, setInput] = createSignal("");
@@ -167,7 +170,20 @@ export function ChatPanel(props: {
               <Show when={m.attached}>
                 <div class="chat-quote">{m.attached}</div>
               </Show>
-              <div class="chat-text">{m.text}</div>
+              {/* Agent trả markdown (như extension VS Code) → render ra; lỗi và
+                  tin của người dùng giữ nguyên chữ, đúng như đã gõ. */}
+              <Show
+                when={m.role === "agent" && m.provider !== "lỗi"}
+                fallback={<div class="chat-text">{m.text}</div>}
+              >
+                <Markdown
+                  class="md-chat"
+                  text={m.text}
+                  onOpenNote={props.onOpenNote}
+                  codeHeader
+                  linkPaths
+                />
+              </Show>
             </div>
           )}
         </For>

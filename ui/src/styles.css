@@ -1684,6 +1684,251 @@ details[open] > .tree-dir .tree-dir-arrow {
   white-space: pre;
 }
 
+.md-fence code {
+  font: inherit;
+}
+
+.md-list li > .md {
+  margin-top: 2px;
+}
+
+.md-list.md-tasks {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.md-hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: var(--sp-xs) 0;
+}
+
+.md-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.md-table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+
+.md-table th,
+.md-table td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table th {
+  background: var(--hover);
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+
+.md-table tbody tr:nth-child(even) td {
+  background: var(--hover-soft);
+}
+
+/* Code block có header (panel chat) — kiểu khung code của extension VS Code. */
+.md-codeblock {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.md-codehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 10px;
+  background: var(--hover-soft);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.md-codelang {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  text-transform: lowercase;
+}
+
+.md-copy {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  color: var(--fg-muted);
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.md-copy:hover {
+  background: var(--hover);
+  color: var(--fg-strong);
+}
+
+.md-copy .lucide {
+  width: 13px;
+  height: 13px;
+}
+
+.md-codeblock .md-fence {
+  background: transparent;
+  border-radius: 0;
+  padding: 8px 10px;
+  line-height: 1.5;
+}
+
+/* Màu token (classHighlighter của Lezer) — bảng màu VS Code Dark+ / Light+. */
+.md-fence .tok-keyword,
+.md-fence .tok-bool,
+.md-fence .tok-atom { color: #569cd6; }
+.md-fence .tok-string,
+.md-fence .tok-inserted { color: #ce9178; }
+.md-fence .tok-number { color: #b5cea8; }
+.md-fence .tok-comment { color: #6a9955; font-style: italic; }
+.md-fence .tok-typeName,
+.md-fence .tok-className,
+.md-fence .tok-namespace { color: #4ec9b0; }
+.md-fence .tok-variableName.tok-definition,
+.md-fence .tok-macroName { color: #dcdcaa; }
+.md-fence .tok-variableName,
+.md-fence .tok-labelName { color: #9cdcfe; }
+.md-fence .tok-propertyName { color: #9cdcfe; }
+.md-fence .tok-operator { color: #d4d4d4; }
+.md-fence .tok-meta { color: #c586c0; }
+.md-fence .tok-heading { color: #569cd6; font-weight: 700; }
+.md-fence .tok-link,
+.md-fence .tok-url { color: #4fc1ff; text-decoration: underline; }
+.md-fence .tok-deleted,
+.md-fence .tok-invalid { color: #f44747; }
+.md-fence .tok-strong { font-weight: 700; }
+.md-fence .tok-emphasis { font-style: italic; }
+
+:root[data-theme="light"] .md-fence .tok-keyword,
+:root[data-theme="light"] .md-fence .tok-bool,
+:root[data-theme="light"] .md-fence .tok-atom { color: #0000ff; }
+:root[data-theme="light"] .md-fence .tok-string,
+:root[data-theme="light"] .md-fence .tok-inserted { color: #a31515; }
+:root[data-theme="light"] .md-fence .tok-number { color: #098658; }
+:root[data-theme="light"] .md-fence .tok-comment { color: #008000; }
+:root[data-theme="light"] .md-fence .tok-typeName,
+:root[data-theme="light"] .md-fence .tok-className,
+:root[data-theme="light"] .md-fence .tok-namespace { color: #267f99; }
+:root[data-theme="light"] .md-fence .tok-variableName.tok-definition,
+:root[data-theme="light"] .md-fence .tok-macroName { color: #795e26; }
+:root[data-theme="light"] .md-fence .tok-variableName,
+:root[data-theme="light"] .md-fence .tok-labelName,
+:root[data-theme="light"] .md-fence .tok-propertyName { color: #001080; }
+:root[data-theme="light"] .md-fence .tok-operator { color: #000000; }
+:root[data-theme="light"] .md-fence .tok-meta { color: #af00db; }
+:root[data-theme="light"] .md-fence .tok-heading { color: #0000ff; }
+:root[data-theme="light"] .md-fence .tok-link,
+:root[data-theme="light"] .md-fence .tok-url { color: #0070c1; }
+:root[data-theme="light"] .md-fence .tok-deleted,
+:root[data-theme="light"] .md-fence .tok-invalid { color: #cd3131; }
+
+/* ---- Markdown trong panel chat: typography như chat của extension VS Code ---- */
+.md-chat {
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.md-chat .md-p {
+  white-space: pre-line;
+}
+
+.md-chat .md-h {
+  margin-top: 6px;
+}
+
+.md-chat .md-h:first-child {
+  margin-top: 0;
+}
+
+.md-chat .md-h1 {
+  font-size: 1.3em;
+}
+.md-chat .md-h2 {
+  font-size: 1.18em;
+}
+.md-chat .md-h3 {
+  font-size: 1.06em;
+}
+.md-chat .md-h4,
+.md-chat .md-h5,
+.md-chat .md-h6 {
+  font-size: 1em;
+  color: var(--fg-soft);
+}
+
+.md-chat .md-list {
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.md-chat .md-list.md-tasks {
+  padding-left: 0.2em;
+}
+
+.md-chat .md-list li::marker {
+  color: var(--fg-muted);
+}
+
+.md-chat strong {
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+
+.md-chat .md-code {
+  color: var(--code);
+  background: var(--hover);
+  border: 1px solid var(--border);
+  padding: 0 4px;
+  font-size: 0.88em;
+  white-space: break-spaces;
+}
+
+.md-chat .md-code-link {
+  cursor: pointer;
+  color: var(--link);
+}
+
+.md-chat .md-code-link:hover {
+  text-decoration: underline;
+  border-color: var(--accent-border);
+}
+
+.md-chat .md-quote {
+  border-left: 3px solid var(--accent-border);
+  padding: 2px 0 2px 10px;
+  white-space: normal;
+}
+
+.md-chat .md-quote > .md-p {
+  white-space: pre-line;
+}
+
+.md-chat .md-table {
+  font-size: 12.5px;
+}
+
+.md-chat .canvas-link {
+  color: var(--link);
+}
+
 .canvas-file-name {
   color: var(--accent-strong);
   font-weight: 600;
@@ -2629,10 +2874,17 @@ details[open] > .tree-dir .tree-dir-arrow {
   color: var(--fg-strong);
 }
 
+/* Câu trả lời của agent: không bọc bubble, chiếm trọn bề ngang — như panel chat
+ * của extension VS Code; markdown bên trong tự lo bảng, code block, list. */
 .chat-msg.agent {
-  align-self: flex-start;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
+  align-self: stretch;
+  max-width: 100%;
+  padding: 2px 2px 6px;
+  background: transparent;
+}
+
+.chat-msg.agent + .chat-msg.user {
+  margin-top: 6px;
 }
 
 .chat-provider {
