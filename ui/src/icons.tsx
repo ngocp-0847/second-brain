@@ -28,6 +28,8 @@ export {
   FolderPlus as IconNewFolder,
   RefreshCw as IconReindex,
   ChevronRight as IconDirArrow,
+  ArrowUpNarrowWide as IconSort,
+  ChevronsDownUp as IconCollapseAll,
   // ---- tab bar ----
   X as IconClose,
   Plus as IconAdd,

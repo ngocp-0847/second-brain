@@ -4,6 +4,7 @@ import { createMemo, For, Show } from "solid-js";
 import type { NoteMeta } from "./api";
 import { beginDrag, consumeDragClick, dragPath, dropDir } from "./dnd";
 import { IconDirArrow } from "./icons";
+import { dirCompare, fileCompare, fileName, type FileTimes, type TreeSort } from "./treesort";
 
 export interface TreeEditing {
   path: string;
@@ -23,7 +24,19 @@ interface DirNode {
   files: TreeFile[];
 }
 
-function buildTree(notes: TreeFile[], dirs: string[]): DirNode {
+function sortTree(root: DirNode, sort: TreeSort, times: FileTimes) {
+  const dc = dirCompare(sort);
+  const dirCmp = (a: DirNode, b: DirNode) => dc(a.name, b.name);
+  const fileCmp = fileCompare<TreeFile>(sort, times);
+  const walk = (d: DirNode) => {
+    d.dirs.sort(dirCmp);
+    d.files.sort(fileCmp);
+    d.dirs.forEach(walk);
+  };
+  walk(root);
+}
+
+function buildTree(notes: TreeFile[], dirs: string[], sort: TreeSort, times: FileTimes): DirNode {
   const root: DirNode = { name: "", path: "", dirs: [], files: [] };
   const dirMap = new Map<string, DirNode>([["", root]]);
 
@@ -43,17 +56,8 @@ function buildTree(notes: TreeFile[], dirs: string[]): DirNode {
     const idx = n.path.lastIndexOf("/");
     getDir(idx >= 0 ? n.path.slice(0, idx) : "").files.push(n);
   }
-  const sortNode = (d: DirNode) => {
-    d.dirs.sort((a, b) => a.name.localeCompare(b.name));
-    d.files.sort((a, b) => a.path.localeCompare(b.path));
-    d.dirs.forEach(sortNode);
-  };
-  sortNode(root);
+  sortTree(root, sort, times);
   return root;
-}
-
-function fileName(path: string) {
-  return path.split("/").pop()!.replace(/\.(md|canvas)$/i, "");
 }
 
 /** Thư mục cha của một path ("" = gốc vault). */
@@ -201,6 +205,9 @@ export function Tree(props: {
   current: string | null;
   editing: TreeEditing | null;
   closedDirs: Set<string>;
+  /** Mặc định A → Z. Sort theo thời gian cần `times`. */
+  sort?: TreeSort;
+  times?: FileTimes;
   onOpen: (p: string) => void;
   onOpenNewTab?: (p: string) => void;
   onRename: (v: string) => void;
@@ -219,7 +226,12 @@ export function Tree(props: {
   });
   // Khi đang lọc thì ẩn folder rỗng cho gọn.
   const tree = createMemo(() =>
-    buildTree(filtered(), props.filter.trim() ? [] : props.dirs),
+    buildTree(
+      filtered(),
+      props.filter.trim() ? [] : props.dirs,
+      props.sort ?? "name-asc",
+      props.times ?? {},
+    ),
   );
 
   return (

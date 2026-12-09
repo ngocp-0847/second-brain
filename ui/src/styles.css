@@ -265,6 +265,12 @@ body {
   background: var(--hover);
 }
 
+/* Sort khác mặc định (tên A → Z) → nút sáng lên để biết cây đang xếp kiểu khác. */
+.sidebar-head button.is-active {
+  background: var(--hover);
+  color: var(--accent);
+}
+
 .tree-scroll {
   flex: 1;
   overflow-y: auto;
@@ -1943,6 +1949,11 @@ details[open] > .tree-dir .tree-dir-arrow {
 .ctx-caret {
   color: var(--fg-faint);
   padding-left: var(--sp-sm);
+}
+
+.ctx-check {
+  color: var(--fg-muted);
+  padding-left: var(--sp-lg);
 }
 
 .ctx-sep {

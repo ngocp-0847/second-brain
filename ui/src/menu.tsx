@@ -17,6 +17,8 @@ export interface MenuItem {
   shortcut?: string;
   /** Hành động phá huỷ (Xóa) — tô màu --danger. */
   danger?: boolean;
+  /** Lựa chọn đang áp dụng (menu kiểu radio, vd sort) — hiện dấu ✓ bên phải. */
+  checked?: boolean;
   /** Dòng kẻ ngăn nhóm; các field khác bỏ trống. */
   separator?: boolean;
 }
@@ -92,6 +94,9 @@ function Panel(props: {
               <span class="ctx-label">{it.label}</span>
               <Show when={it.shortcut}>
                 <span class="ctx-shortcut">{it.shortcut}</span>
+              </Show>
+              <Show when={it.checked}>
+                <span class="ctx-check">✓</span>
               </Show>
               <Show when={it.submenu}>
                 <span class="ctx-caret">›</span>
