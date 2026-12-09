@@ -33,7 +33,6 @@ import {
   drawSelection,
   dropCursor,
   EditorView,
-  highlightActiveLine,
   highlightSpecialChars,
   keymap,
   ViewPlugin,
@@ -1089,7 +1088,6 @@ const themeStyles = {
   ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
     backgroundColor: "var(--selection) !important",
   },
-  ".cm-activeLine": { backgroundColor: "var(--line-active)" },
   ".cm-wikilink": { color: "var(--accent)", cursor: "pointer" },
   ".cm-wikilink:hover": { textDecoration: "underline" },
   // `---` đã render: một đường kẻ chạy hết bề ngang dòng.
@@ -1194,7 +1192,6 @@ const themeStyles = {
     color: "var(--fg-strong)",
     fontWeight: "600",
   },
-  ".cm-md-table tbody tr:hover": { background: "var(--line-active)" },
   ".cm-md-table code": {
     fontFamily: "'Cascadia Code', Consolas, monospace",
     fontSize: "0.9em",
@@ -1244,7 +1241,6 @@ const themeStyles = {
 
   // Reading view: không sửa được nên không có con trỏ, cũng không tô dòng hiện tại.
   "&.cm-reading .cm-cursor, &.cm-reading .cm-cursorLayer": { display: "none" },
-  "&.cm-reading .cm-activeLine": { backgroundColor: "transparent" },
   "&.cm-reading .cm-content": { caretColor: "transparent" },
 };
 
@@ -1350,7 +1346,6 @@ export function createEditor(opts: EditorOpts): EditorHandle {
         drawSelection(),
         dropCursor(),
         highlightSpecialChars(),
-        highlightActiveLine(),
         highlightSelectionMatches(),
         EditorView.lineWrapping,
         markdown({ base: markdownLanguage, codeLanguages: languages }),
