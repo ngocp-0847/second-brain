@@ -57,3 +57,14 @@ export function fileCompare<F extends { path: string; mtime?: number }>(
   // Cùng mốc thời gian → theo tên A → Z cho khỏi nhảy lung tung.
   return (a, b) => dir * (t(a) - t(b)) || nameCmp(a, b);
 }
+
+/** Shift+click: mọi path từ `anchor` tới `target` (cả hai đầu, chiều nào cũng
+ *  được) theo `order` đang hiển thị. Neo không còn hiện (folder đóng, đã xoá…)
+ *  thì chỉ chọn mỗi `target`. */
+export function rangeBetween(order: string[], anchor: string | null, target: string): string[] {
+  const j = order.indexOf(target);
+  if (j < 0) return [target];
+  const i = anchor ? order.indexOf(anchor) : -1;
+  if (i < 0) return [target];
+  return order.slice(Math.min(i, j), Math.max(i, j) + 1);
+}

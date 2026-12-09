@@ -21,6 +21,10 @@ export interface Workspace {
   closedDirs: string[];
   /** Thứ tự sắp của file explorer (TreeSort). Thiếu = tên A → Z. */
   sort?: string;
+  /** Sidebar dạng danh sách phẳng (không folder). */
+  flat?: boolean;
+  /** Folder của lần tạo note gần nhất — Ctrl+N tạo vào đây. "" = gốc vault. */
+  newNoteDir?: string;
 }
 
 export interface Bookmark {

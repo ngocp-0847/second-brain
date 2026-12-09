@@ -4,7 +4,14 @@ import { createMemo, For, Show } from "solid-js";
 import type { NoteMeta } from "./api";
 import { beginDrag, consumeDragClick, dragPath, dropDir } from "./dnd";
 import { IconDirArrow } from "./icons";
-import { dirCompare, fileCompare, fileName, type FileTimes, type TreeSort } from "./treesort";
+import {
+  dirCompare,
+  fileCompare,
+  fileName,
+  rangeBetween,
+  type FileTimes,
+  type TreeSort,
+} from "./treesort";
 
 export interface TreeEditing {
   path: string;
@@ -92,24 +99,98 @@ function RenameInput(props: { value: string; onCommit: (v: string) => void }) {
   );
 }
 
-interface DirProps {
-  node: DirNode;
+/** Những thứ mọi dòng file cần — truyền nguyên cụm cho Dir/FileRow khỏi kê từng prop. */
+interface RowCtx {
   current: string | null;
   editing: TreeEditing | null;
+  /** File đang được chọn nhiều (Shift+click). */
+  selected: Set<string>;
+  /** Chế độ phẳng: hiện folder cha bên phải tên, không cho kéo-thả. */
+  flat: boolean;
+  onOpen: (p: string) => void;
+  onOpenNewTab?: (p: string) => void;
+  onShiftClick: (p: string) => void;
+  onRename: (v: string) => void;
+  onContextNote?: (e: MouseEvent, path: string) => void;
+}
+
+interface DirProps extends RowCtx {
+  node: DirNode;
   /** Đang lọc thì bung hết folder để thấy kết quả, bỏ qua closedDirs. */
   filtering: boolean;
   closedDirs: Set<string>;
-  onOpen: (p: string) => void;
-  onOpenNewTab?: (p: string) => void;
-  onRename: (v: string) => void;
   onToggleDir: (path: string, open: boolean) => void;
-  onContextNote?: (e: MouseEvent, path: string) => void;
   onContextDir?: (e: MouseEvent, path: string) => void;
 }
 
 // Kéo-thả đi qua ./dnd (pointer event), không dùng HTML5 drag-and-drop: WebView2
 // ở app này không bắn dragstart. Vùng nhận thả chỉ cần đánh dấu data-drop-dir,
 // dnd tự tìm bằng elementFromPoint.
+
+function FileRow(props: RowCtx & { f: TreeFile }) {
+  const f = () => props.f;
+  return (
+    <div
+      class="tree-file"
+      // `dragging`: dòng đang được nhấc lên — nhìn vào là biết bóng theo
+      // con trỏ là file nào. `selected`: nằm trong vùng chọn nhiều.
+      classList={{
+        active: props.current === f().path,
+        dragging:
+          dragPath() === f().path ||
+          (!!dragPath() && props.selected.has(dragPath()!) && props.selected.has(f().path)),
+        selected: props.selected.has(f().path),
+      }}
+      // Dùng cho "Hiện trong sidebar": tìm đúng dòng để cuộn tới.
+      data-path={f().path}
+      // Shift+click: chặn trình duyệt bôi đen chữ giữa hai lần bấm. preventDefault
+      // giữ nguyên focus cũ (editor) nên blur tay, để Delete/Esc sau đó tác động
+      // lên vùng chọn chứ không phải lên chữ trong editor.
+      onMouseDown={(e) => {
+        if (!e.shiftKey) return;
+        e.preventDefault();
+        (document.activeElement as HTMLElement | null)?.blur();
+      }}
+      onPointerDown={(e) => {
+        // Chế độ phẳng không có folder để thả vào — kéo chỉ gây di chuyển nhầm về gốc.
+        if (props.flat || e.shiftKey) return;
+        // Kéo một file thuộc vùng chọn nhiều → bóng kéo ghi số file cả nhóm.
+        const many = props.selected.size > 1 && props.selected.has(f().path);
+        beginDrag(e, f().path, many ? `${props.selected.size} file` : fileName(f().path));
+      }}
+      onClick={(e) => {
+        // Vừa kéo xong thì pointerup vẫn sinh ra click — đừng mở note.
+        if (consumeDragClick()) return;
+        if (e.shiftKey) props.onShiftClick(f().path);
+        else if (e.ctrlKey && props.onOpenNewTab) props.onOpenNewTab(f().path);
+        else props.onOpen(f().path);
+      }}
+      onAuxClick={(e) => e.button === 1 && props.onOpenNewTab?.(f().path)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        props.onContextNote?.(e, f().path);
+      }}
+      title={f().path}
+    >
+      <Show
+        when={props.editing?.kind === "note" && props.editing.path === f().path}
+        fallback={<span class="tree-file-name">{fileName(f().path)}</span>}
+      >
+        <RenameInput value={fileName(f().path)} onCommit={props.onRename} />
+      </Show>
+      <Show when={f().canvas}>
+        <span class="canvas-badge">CANVAS</span>
+      </Show>
+      <Show when={f().image}>
+        <span class="canvas-badge">ẢNH</span>
+      </Show>
+      <Show when={props.flat && parentDir(f().path)}>
+        <span class="tree-file-dir">{parentDir(f().path)}</span>
+      </Show>
+    </div>
+  );
+}
 
 function Dir(props: DirProps) {
   return (
@@ -154,47 +235,17 @@ function Dir(props: DirProps) {
           </details>
         )}
       </For>
-      <For each={props.node.files}>
-        {(f) => (
-          <div
-            class="tree-file"
-            // `dragging`: dòng đang được nhấc lên — nhìn vào là biết bóng theo
-            // con trỏ là file nào.
-            classList={{ active: props.current === f.path, dragging: dragPath() === f.path }}
-            // Dùng cho "Hiện trong sidebar": tìm đúng dòng để cuộn tới.
-            data-path={f.path}
-            onPointerDown={(e) => beginDrag(e, f.path, fileName(f.path))}
-            onClick={(e) => {
-              // Vừa kéo xong thì pointerup vẫn sinh ra click — đừng mở note.
-              if (consumeDragClick()) return;
-              if (e.ctrlKey && props.onOpenNewTab) props.onOpenNewTab(f.path);
-              else props.onOpen(f.path);
-            }}
-            onAuxClick={(e) => e.button === 1 && props.onOpenNewTab?.(f.path)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              props.onContextNote?.(e, f.path);
-            }}
-            title={f.path}
-          >
-            <Show
-              when={props.editing?.kind === "note" && props.editing.path === f.path}
-              fallback={fileName(f.path)}
-            >
-              <RenameInput value={fileName(f.path)} onCommit={props.onRename} />
-            </Show>
-            <Show when={f.canvas}>
-              <span class="canvas-badge">CANVAS</span>
-            </Show>
-            <Show when={f.image}>
-              <span class="canvas-badge">ẢNH</span>
-            </Show>
-          </div>
-        )}
-      </For>
+      <For each={props.node.files}>{(f) => <FileRow {...props} f={f} />}</For>
     </>
   );
+}
+
+/** Thứ tự file ĐANG HIỆN trên màn hình (bỏ qua file trong folder đóng) — để
+ *  Shift+click chọn đúng dải người dùng nhìn thấy. */
+function visibleOrder(node: DirNode, open: (dir: string) => boolean, out: string[] = []) {
+  for (const d of node.dirs) if (open(d.path)) visibleOrder(d, open, out);
+  for (const f of node.files) out.push(f.path);
+  return out;
 }
 
 export function Tree(props: {
@@ -208,6 +259,13 @@ export function Tree(props: {
   /** Mặc định A → Z. Sort theo thời gian cần `times`. */
   sort?: TreeSort;
   times?: FileTimes;
+  /** Danh sách phẳng mọi file (không folder), sắp theo `sort`. */
+  flat?: boolean;
+  /** Vùng chọn nhiều hiện tại + điểm neo của Shift+click. */
+  selected?: Set<string>;
+  anchor?: string | null;
+  /** Shift+click → dải file từ neo tới file bấm, theo thứ tự đang hiện. */
+  onSelect?: (paths: string[]) => void;
   onOpen: (p: string) => void;
   onOpenNewTab?: (p: string) => void;
   onRename: (v: string) => void;
@@ -224,15 +282,46 @@ export function Tree(props: {
       (n) => n.path.toLowerCase().includes(q) || n.title.toLowerCase().includes(q),
     );
   });
-  // Khi đang lọc thì ẩn folder rỗng cho gọn.
+  const filtering = () => !!props.filter.trim();
+  const sort = () => props.sort ?? "name-asc";
+  // Khi đang lọc thì ẩn folder rỗng cho gọn. Chế độ phẳng không cần dựng cây.
   const tree = createMemo(() =>
-    buildTree(
-      filtered(),
-      props.filter.trim() ? [] : props.dirs,
-      props.sort ?? "name-asc",
-      props.times ?? {},
-    ),
+    props.flat
+      ? null
+      : buildTree(filtered(), filtering() ? [] : props.dirs, sort(), props.times ?? {}),
   );
+  const flatList = createMemo(() =>
+    props.flat ? [...filtered()].sort(fileCompare<TreeFile>(sort(), props.times ?? {})) : [],
+  );
+
+  const order = () => {
+    const t = tree();
+    if (!t) return flatList().map((f) => f.path);
+    return visibleOrder(t, (d) => filtering() || !props.closedDirs.has(d));
+  };
+  const shiftClick = (path: string) =>
+    props.onSelect?.(rangeBetween(order(), props.anchor ?? null, path));
+
+  // Getter để spread xuống Dir/FileRow mà vẫn reactive (mergeProps giữ getter).
+  const ctx: RowCtx = {
+    get current() {
+      return props.current;
+    },
+    get editing() {
+      return props.editing;
+    },
+    get selected() {
+      return props.selected ?? EMPTY;
+    },
+    get flat() {
+      return !!props.flat;
+    },
+    onOpen: (p) => props.onOpen(p),
+    onOpenNewTab: (p) => props.onOpenNewTab?.(p),
+    onShiftClick: shiftClick,
+    onRename: (v) => props.onRename(v),
+    onContextNote: (e, p) => props.onContextNote?.(e, p),
+  };
 
   return (
     <div
@@ -240,7 +329,7 @@ export function Tree(props: {
       // Thả ra vùng trống = đưa file về gốc vault. data-drop-dir="" phải ở
       // NGOÀI cùng để closest() của folder con thắng trước.
       data-drop-dir=""
-      classList={{ "drop-target": dropDir() === "" }}
+      classList={{ "drop-target": dropDir() === "", "tree-flat": !!props.flat }}
       // Note/folder đã stopPropagation, nên tới đây chỉ còn chuột phải vào
       // khoảng trống — kể cả khi rơi vào .tree-indent của một folder.
       onContextMenu={(e) => {
@@ -248,22 +337,26 @@ export function Tree(props: {
         props.onContextRoot?.(e);
       }}
     >
-      <Show when={filtered().length === 0 && props.dirs.length === 0}>
+      <Show when={filtered().length === 0 && (props.flat || props.dirs.length === 0)}>
         <div class="tree-empty">Không có note nào</div>
       </Show>
-      <Dir
-        node={tree()}
-        current={props.current}
-        editing={props.editing}
-        filtering={!!props.filter.trim()}
-        closedDirs={props.closedDirs}
-        onOpen={props.onOpen}
-        onOpenNewTab={props.onOpenNewTab}
-        onRename={props.onRename}
-        onToggleDir={props.onToggleDir}
-        onContextNote={props.onContextNote}
-        onContextDir={props.onContextDir}
-      />
+      <Show
+        when={tree()}
+        fallback={<For each={flatList()}>{(f) => <FileRow {...ctx} f={f} />}</For>}
+      >
+        {(t) => (
+          <Dir
+            {...ctx}
+            node={t()}
+            filtering={filtering()}
+            closedDirs={props.closedDirs}
+            onToggleDir={props.onToggleDir}
+            onContextDir={props.onContextDir}
+          />
+        )}
+      </Show>
     </div>
   );
 }
+
+const EMPTY = new Set<string>();
