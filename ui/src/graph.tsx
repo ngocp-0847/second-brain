@@ -57,12 +57,22 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
     let oy = 0;
     let cooling = 1;
 
+    // ---- vẽ theo nhu cầu ----
+    // Vòng rAF chỉ chạy khi có gì đổi: mô phỏng chưa nguội, đang kéo/pan.
+    // Nguội rồi thì dừng hẳn (trước đây draw() vẫn chạy 60 lần/giây khi graph
+    // đứng yên → tốn CPU/pin vô ích). Mọi thứ làm hình đổi gọi wake().
+    const wake = () => {
+      if (!raf && !disposed) raf = requestAnimationFrame(loop);
+    };
+
     const resize = () => {
       const rect = canvasEl.parentElement!.getBoundingClientRect();
       canvasEl.width = rect.width * dpr;
       canvasEl.height = rect.height * dpr;
       canvasEl.style.width = `${rect.width}px`;
       canvasEl.style.height = `${rect.height}px`;
+      // Gán width/height xoá trắng canvas → phải vẽ lại dù mô phỏng đã nguội.
+      wake();
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -139,8 +149,8 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
     };
 
     // ---- render ----
-    // Canvas 2D không hiểu var(), phải đọc giá trị thật. Đọc mỗi frame trong
-    // rAF loop nên đổi theme là frame kế tiếp đã đúng màu, không cần signal.
+    // Canvas 2D không hiểu var(), phải đọc giá trị thật — đọc lại mỗi lần vẽ;
+    // đổi theme thì themeObserver bên dưới đánh thức một frame.
     const draw = () => {
       const cEdge = cssVar("--edge");
       const cAccent = cssVar("--accent");
@@ -191,12 +201,19 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
 
-    const loop = () => {
+    function loop() {
+      raf = 0;
       step();
       draw();
-      raf = requestAnimationFrame(loop);
-    };
-    loop();
+      if (cooling >= 0.005 || dragNode || panning) wake();
+    }
+    wake();
+
+    const themeObserver = new MutationObserver(wake);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
 
     // ---- interactions ----
     const onDown = (e: MouseEvent) => {
@@ -207,6 +224,7 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
       lastX = e.clientX;
       lastY = e.clientY;
       cooling = Math.max(cooling, 0.3);
+      wake();
     };
     const onMove = (e: MouseEvent) => {
       const w = toWorld(e.clientX, e.clientY);
@@ -225,8 +243,11 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
         if (h !== hover) {
           hover = h;
           canvasEl.style.cursor = h ? "pointer" : "grab";
+          wake();
         }
+        return;
       }
+      wake();
     };
     const onUp = () => {
       if (dragNode && !moved) props.onOpen(dragNode.path);
@@ -238,6 +259,7 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       scale = Math.min(4, Math.max(0.15, scale * factor));
       cooling = Math.max(cooling, 0.05);
+      wake();
     };
 
     canvasEl.addEventListener("mousedown", onDown);
@@ -247,7 +269,9 @@ export function GraphView(props: { onOpen: (path: string) => void }) {
 
     dispose = () => {
       cancelAnimationFrame(raf);
+      raf = 0;
       ro.disconnect();
+      themeObserver.disconnect();
       canvasEl.removeEventListener("mousedown", onDown);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);

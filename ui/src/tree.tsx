@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { NoteMeta } from "./api";
 import { beginDrag, consumeDragClick, dragPath, dropDir } from "./dnd";
 import { IconDirArrow } from "./icons";
+import { ByKey } from "./keyed";
 import { REL_MAX_DEPTH, type Rel } from "./relations";
 import {
   dirCompare,
@@ -67,6 +68,9 @@ function buildTree(notes: TreeFile[], dirs: string[], sort: TreeSort, times: Fil
   sortTree(root, sort, times);
   return root;
 }
+
+const dirKey = (d: DirNode) => d.path;
+const fileKey = (f: TreeFile) => f.path;
 
 /** Thư mục cha của một path ("" = gốc vault). */
 export const parentDir = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
@@ -296,47 +300,49 @@ function FileRow(props: RowCtx & { f: TreeFile }) {
 function Dir(props: DirProps) {
   return (
     <>
-      <For each={props.node.dirs}>
+      <ByKey each={props.node.dirs} key={dirKey}>
         {(d) => (
           // Vùng nhận thả là CẢ khối details (kể cả phần thụt lề bên trong), nên
           // thả vào khoảng trống trong folder cũng vào đúng folder đó. Folder
           // lồng nhau: elementFromPoint trả về element sâu nhất nên closest()
           // tìm ra cái trong cùng.
           <details
-            data-drop-dir={d.path}
-            open={props.filtering || !props.closedDirs.has(d.path)}
+            data-drop-dir={d().path}
+            open={props.filtering || !props.closedDirs.has(d().path)}
             onToggle={(e) => {
               // Lúc đang lọc, mọi folder bị ép mở — đừng ghi đè lựa chọn của user.
               if (props.filtering) return;
-              props.onToggleDir(d.path, e.currentTarget.open);
+              props.onToggleDir(d().path, e.currentTarget.open);
             }}
           >
             <summary
               class="tree-dir"
               // Cho "bấm breadcrumb → nhảy tới folder" tìm được đúng dòng.
-              data-dir={d.path}
-              classList={{ "drop-target": dropDir() === d.path }}
+              data-dir={d().path}
+              classList={{ "drop-target": dropDir() === d().path }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                props.onContextDir?.(e, d.path);
+                props.onContextDir?.(e, d().path);
               }}
             >
               <IconDirArrow class="tree-dir-arrow" />
               <Show
-                when={props.editing?.kind === "dir" && props.editing.path === d.path}
-                fallback={d.name}
+                when={props.editing?.kind === "dir" && props.editing.path === d().path}
+                fallback={d().name}
               >
-                <RenameInput value={d.name} onCommit={props.onRename} />
+                <RenameInput value={d().name} onCommit={props.onRename} />
               </Show>
             </summary>
             <div class="tree-indent">
-              <Dir {...props} node={d} />
+              <Dir {...props} node={d()} />
             </div>
           </details>
         )}
-      </For>
-      <For each={props.node.files}>{(f) => <FileRow {...props} f={f} />}</For>
+      </ByKey>
+      <ByKey each={props.node.files} key={fileKey}>
+        {(f) => <FileRow {...props} f={f()} />}
+      </ByKey>
     </>
   );
 }
@@ -464,7 +470,11 @@ export function Tree(props: {
       </Show>
       <Show
         when={tree()}
-        fallback={<For each={flatList()}>{(f) => <FileRow {...ctx} f={f} />}</For>}
+        fallback={
+          <ByKey each={flatList()} key={fileKey}>
+            {(f) => <FileRow {...ctx} f={f()} />}
+          </ByKey>
+        }
       >
         {(t) => (
           <Dir
