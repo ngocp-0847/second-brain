@@ -127,6 +127,8 @@ export const api = {
     invoke<string>("save_asset", { name, dataBase64 }),
   importAsset: (src: string) => invoke<string>("import_asset", { src }),
   readAsset: (path: string) => invoke<string>("read_asset", { path }),
+  /** Link đính kèm trong note `from` → path thật (path đầy đủ → tương đối → theo tên, như Obsidian). */
+  resolveAsset: (link: string, from: string | null) => invoke<string>("resolve_asset", { link, from }),
   gitSync: () => invoke<string>("git_sync"),
   noteHistory: (path: string) => invoke<RevisionMeta[]>("note_history", { path }),
   historyGet: (id: number) => invoke<string>("history_get", { id }),

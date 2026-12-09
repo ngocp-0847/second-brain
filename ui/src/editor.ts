@@ -43,7 +43,13 @@ import {
 import { tags } from "@lezer/highlight";
 import type { SyntaxNode } from "@lezer/common";
 import type { NoteMeta } from "./api";
-import { imageFilesOf, isImagePath, resolveImageSrc, saveImageFile } from "./assets";
+import {
+  imageFilesOf,
+  isImagePath,
+  parseImageAlt,
+  resolveImageSrc,
+  saveImageFile,
+} from "./assets";
 import { bulletsToMarkdown, htmlToMarkdown } from "./htmlmd";
 
 /** Ba chế độ xem một note, đúng bộ của Obsidian:
@@ -103,6 +109,8 @@ interface EditorOpts {
   dark?: boolean;
   /** Chế độ xem lúc khởi tạo; đổi sau bằng handle.setMode(). Mặc định live. */
   mode?: EditorMode;
+  /** Path note đang hiện — để tìm ảnh nhúng theo thư mục của note như Obsidian. */
+  getPath?: () => string | null;
 }
 
 const WIKILINK = /(!?)\[\[([^\[\]]+?)\]\]/g;
@@ -443,6 +451,9 @@ const MD_IMAGE =
   /^\s*!\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*"|\s+'[^']*')?\s*\)\s*$/;
 const EMBED_IMAGE = /^\s*!\[\[([^\]|]+?)(?:\|([^\]]*))?\]\]\s*$/;
 
+/** Editor → path của note nó đang hiện (widget chỉ có `view` trong tay). */
+const notePathOf = new WeakMap<EditorView, () => string | null>();
+
 class ImageWidget extends WidgetType {
   constructor(
     readonly src: string,
@@ -455,7 +466,7 @@ class ImageWidget extends WidgetType {
     return other.src === this.src && other.alt === this.alt;
   }
 
-  toDOM() {
+  toDOM(view: EditorView) {
     const el = document.createElement("div");
     el.className = "cm-img";
 
@@ -465,14 +476,20 @@ class ImageWidget extends WidgetType {
     };
 
     const img = document.createElement("img");
-    img.alt = this.alt;
-    if (this.alt) img.title = this.alt;
+    // `|300` hay `|300x200` sau tên ảnh là kích thước (cú pháp Obsidian), không
+    // phải chú thích.
+    const { alt, w, h } = parseImageAlt(this.alt);
+    img.alt = alt;
+    if (alt) img.title = alt;
+    if (w) img.style.width = `${w}px`;
+    if (h) img.style.height = `${h}px`;
     // Ảnh remote hỏng/404 chỉ báo qua sự kiện error — không có nó thì người dùng
     // thấy một khoảng trắng và tưởng app lỗi.
     img.addEventListener("error", () => fail(`không tải được ảnh: ${this.src}`));
     el.append(img);
 
-    resolveImageSrc(this.src)
+    // Path note đang mở: link tương đối / trùng tên được tìm theo thư mục của nó.
+    resolveImageSrc(this.src, notePathOf.get(view)?.() ?? null)
       .then((s) => {
         img.src = s;
       })
@@ -1319,6 +1336,7 @@ export function createEditor(opts: EditorOpts): EditorHandle {
     parent: opts.parent,
     state: EditorState.create({ doc: "" }),
   });
+  if (opts.getPath) notePathOf.set(view, opts.getPath);
 
   // Tên note của tab đang mở — setState dựng state MỚI nên phải seed lại,
   // nếu không đổi note một cái là inline title biến mất.

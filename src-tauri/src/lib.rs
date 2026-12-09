@@ -278,6 +278,80 @@ fn read_asset(path: String, state: State<AppState>) -> CmdResult<String> {
     })
 }
 
+/// Link tới file đính kèm (ảnh…) → path thật trong vault, theo đúng thứ tự của
+/// Obsidian: (1) path đầy đủ tính từ gốc vault, (2) path tương đối với thư mục
+/// của note đang viết (`../images/a.png`), (3) khớp theo tên file ở bất kỳ đâu
+/// — kiểu `![[Pasted image ….png]]` khi "New link format = shortest" mà ảnh nằm
+/// trong `images/`. Trùng tên: path khớp phần thư mục ghi trong link thắng, rồi
+/// file cùng thư mục với note, rồi path ngắn nhất. Không phân biệt hoa thường.
+fn resolve_attachment(root: &std::path::Path, link: &str, from: Option<&str>) -> Option<String> {
+    let link = link.split(['|', '#']).next().unwrap_or("").trim().replace('\\', "/");
+    let link = link.trim_start_matches("./").trim_start_matches('/');
+    if link.is_empty() {
+        return None;
+    }
+    // Ghép path rồi tự xử lý `.`/`..` — không cho thoát ra ngoài vault.
+    let normalize = |p: &str| -> Option<String> {
+        let mut parts: Vec<&str> = Vec::new();
+        for c in p.split('/') {
+            match c {
+                "" | "." => {}
+                ".." => {
+                    parts.pop()?;
+                }
+                c => parts.push(c),
+            }
+        }
+        (!parts.is_empty()).then(|| parts.join("/"))
+    };
+    let is_file = |rel: &str| root.join(rel).is_file();
+
+    if let Some(p) = normalize(link).filter(|p| is_file(p)) {
+        return Some(p);
+    }
+    let from_dir = from
+        .map(|f| f.replace('\\', "/"))
+        .map(|f| f.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default())
+        .unwrap_or_default();
+    if !from_dir.is_empty() {
+        if let Some(p) = normalize(&format!("{from_dir}/{link}")).filter(|p| is_file(p)) {
+            return Some(p);
+        }
+    }
+
+    // Theo tên file. Phần thư mục còn lại của link (bỏ `../`) dùng để xếp hạng.
+    let want = link.to_lowercase();
+    let name = want.rsplit('/').next().unwrap_or(&want).to_string();
+    let tail: String = want
+        .split('/')
+        .filter(|c| !c.is_empty() && *c != "." && *c != "..")
+        .collect::<Vec<_>>()
+        .join("/");
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_string())?;
+    let mut hits: Vec<String> = Vec::new();
+    walk_by_ext(root, &[ext.as_str()], |rel, _| {
+        if rel.to_lowercase().rsplit('/').next() == Some(name.as_str()) {
+            hits.push(rel);
+        }
+    });
+    let from_dir = from_dir.to_lowercase();
+    let dir_of = |p: &str| p.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+    hits.into_iter().min_by_key(|p| {
+        let low = p.to_lowercase();
+        let suffix = low == tail || low.ends_with(&format!("/{tail}"));
+        (!suffix, dir_of(&low) != from_dir, p.len(), low)
+    })
+}
+
+/// Link đính kèm trong note `from` → path thật để đọc (xem `resolve_attachment`).
+#[tauri::command]
+fn resolve_asset(link: String, from: Option<String>, state: State<AppState>) -> CmdResult<String> {
+    with_vault(&state, |v| {
+        resolve_attachment(&v.root, &link, from.as_deref())
+            .ok_or_else(|| anyhow::anyhow!("không tìm thấy \"{link}\" trong vault"))
+    })
+}
+
 #[tauri::command]
 fn create_folder(path: String, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| {
@@ -1224,7 +1298,8 @@ pub fn run() {
             file_times,
             save_asset,
             import_asset,
-            read_asset
+            read_asset,
+            resolve_asset
         ])
         .setup(|app| {
             spawn_nightly_janitor(app.handle().clone());
@@ -1238,6 +1313,46 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolve_attachment_theo_cach_obsidian() {
+        let root = std::env::temp_dir().join(format!("sb-att-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for d in ["Daily", "images", "assets", "feature/img", ".git"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        for f in [
+            "images/Pasted image 1.png",
+            "assets/dup.png",
+            "feature/img/dup.png",
+            "feature/dup.png",
+            "Daily/local.png",
+            ".git/Pasted image 9.png",
+        ] {
+            std::fs::write(root.join(f), "x").unwrap();
+        }
+        let r = |link: &str, from: Option<&str>| resolve_attachment(&root, link, from);
+
+        // ![[tên]] — ảnh nằm trong images/, link chỉ ghi tên
+        assert_eq!(r("Pasted image 1.png", Some("Daily/0912.md")).as_deref(), Some("images/Pasted image 1.png"));
+        // không phân biệt hoa thường, có |kích thước
+        assert_eq!(r("pasted IMAGE 1.PNG|300", None).as_deref(), Some("images/Pasted image 1.png"));
+        // path đầy đủ
+        assert_eq!(r("feature/img/dup.png", None).as_deref(), Some("feature/img/dup.png"));
+        // tương đối với note
+        assert_eq!(r("../images/Pasted image 1.png", Some("Daily/0912.md")).as_deref(), Some("images/Pasted image 1.png"));
+        assert_eq!(r("./local.png", Some("Daily/0912.md")).as_deref(), Some("Daily/local.png"));
+        // trùng tên: cùng thư mục với note thắng, không thì path ngắn nhất
+        assert_eq!(r("dup.png", Some("feature/spec.md")).as_deref(), Some("feature/dup.png"));
+        assert_eq!(r("dup.png", Some("Daily/0912.md")).as_deref(), Some("assets/dup.png"));
+        // thư mục ghi trong link (dù path không đầy đủ) được ưu tiên
+        assert_eq!(r("img/dup.png", None).as_deref(), Some("feature/img/dup.png"));
+        // không tìm thấy / thư mục hệ thống / thoát khỏi vault
+        assert_eq!(r("không có.png", None), None);
+        assert_eq!(r("Pasted image 9.png", None), None);
+        assert_eq!(r("../../x.png", Some("Daily/0912.md")), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn walk_by_ext_lists_matching_files_with_times() {

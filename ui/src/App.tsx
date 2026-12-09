@@ -102,7 +102,7 @@ import { DragGhost, setDirDropHandler } from "./dnd";
 import { parentDir, Tree, type TreeEditing, type TreeFile } from "./tree";
 import { buildRelIndex } from "./relations";
 import { isTreeSort, TREE_SORTS, type FileTimes, type TreeSort } from "./treesort";
-import { isImagePath } from "./assets";
+import { forgetImagePaths, isImagePath } from "./assets";
 import { ImageView } from "./imageview";
 import {
   forgetVault,
@@ -451,6 +451,8 @@ export default function App() {
     ]);
     setCanvases(cs);
     setAssets(as);
+    // Ảnh thêm/xoá/đổi tên → link `![[tên]]` có thể trỏ file khác.
+    forgetImagePaths();
   };
 
   const openVaultAt = async (path: string) => {
@@ -1511,7 +1513,7 @@ export default function App() {
   const exportPdf = async (path: string) => {
     try {
       const { exportToPdf } = await import("./print");
-      await exportToPdf(fileLabel(path), await latestContent(path));
+      await exportToPdf(fileLabel(path), await latestContent(path), path);
     } catch (e) {
       say(String(e));
     }
@@ -2463,6 +2465,7 @@ export default function App() {
       // Dán ảnh xong file mới nằm trong assets/ nhưng cây chưa biết — nạp lại.
       onAssetAdded: () => void reloadFiles(),
       onRenameTitle: (name) => void renameFromTitle(name),
+      getPath: () => current(),
     });
 
     // Khôi phục phiên: đọc store rồi mở lại vault gần nhất (kèm tab + tree state).

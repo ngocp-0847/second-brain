@@ -80,6 +80,7 @@ export function SplitPane(props: SplitPaneProps) {
       getNotes: props.getNotes,
       onSave: (content) => props.onSave(shown, content),
       onOpenLink: props.onOpenLink,
+      getPath: () => shown,
     });
     props.onReady(ed);
     onCleanup(() => {
