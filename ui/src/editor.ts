@@ -1242,9 +1242,12 @@ const themeStyles = {
   ".cm-content": { maxWidth: "46rem", margin: "0 auto", caretColor: "var(--fg)" },
   // Cùng cỡ với H1 trong nội dung (mdHighlight heading1 = 1.618em) để tiêu đề
   // trang và H1 đầu note không đá nhau về thị giác.
+  // Khoảng cách trên/dưới PHẢI là padding của vỏ, không phải margin của ô
+  // trong: margin con collapse ra ngoài vỏ nên CM đo widget thiếu 0.8rem →
+  // height map lệch với DOM, ↑ (moveVertically) nhảy vọt lên heading phía trên.
+  ".cm-inline-title-wrap": { padding: "0.2rem 0 0.6rem" },
   ".cm-inline-title": {
     padding: "0 1.5rem",
-    margin: "0.2rem 0 0.6rem",
     fontSize: "1.618em",
     fontWeight: "700",
     lineHeight: "1.25",
