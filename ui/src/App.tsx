@@ -934,6 +934,7 @@ export default function App() {
     } else {
       try {
         const rel = await api.createNote(path);
+        await pinNewNoteTop(rel);
         applyInfo(await api.refresh());
         await openNote(rel);
       } catch (e) {
@@ -995,6 +996,7 @@ export default function App() {
       // Link chưa tồn tại → tạo note mới ngay tại gốc vault, giống Obsidian.
       try {
         const rel = await api.createNote(target);
+        await pinNewNoteTop(rel);
         applyInfo(await api.refresh());
         await openNote(rel);
       } catch (e) {
@@ -1041,6 +1043,22 @@ export default function App() {
       .map((p) => p.slice(prefix.length));
   };
 
+  /** Note vừa tạo đứng đầu folder của nó. Sắp thủ công: file chưa có trong
+   *  order.json bị xếp sau mọi mục đã sắp (tức là xuống cuối) → chèn tên nó lên
+   *  đầu mảng và ghi ngay, để lần đổi tên inline ngay sau đó (backend thay tên
+   *  tại chỗ trong order.json) không đè lên một lần ghi còn treo. Sort theo
+   *  thời gian: ghi mốc "bây giờ" luôn, khỏi chờ fileTimes nạp lại mới nhảy lên. */
+  const pinNewNoteTop = async (rel: string) => {
+    if (treeSort() === "manual") {
+      const dir = parentDir(rel);
+      const me = orderEntry(rel, false);
+      const cur = treeOrder()[dir] ?? [];
+      setDirOrder(dir, [me, ...cur.filter((e) => e !== me)]);
+      await flushOrder();
+    }
+    touchTime(rel);
+  };
+
   /** Tạo note ngay với tên Untitled rồi cho đặt tên inline trong tree — không popup. */
   const newNoteIn = async (dir = "") => {
     if (treeEditing()) return;
@@ -1054,6 +1072,7 @@ export default function App() {
       const rel = await api.createNote(at);
       // Nhớ folder này: lần sau Ctrl+N / nút "Note mới" tạo tiếp vào đây.
       setLastNoteDir(dir);
+      await pinNewNoteTop(rel);
       applyInfo(await api.refresh());
       await openNote(rel);
       setTreeEditing({ path: rel, kind: "note" });
@@ -2158,6 +2177,7 @@ export default function App() {
     if (item.path === CREATE_SENTINEL) {
       try {
         const rel = await api.createNote(omniQuery().trim());
+        await pinNewNoteTop(rel);
         applyInfo(await api.refresh());
         await openNote(rel);
       } catch (e) {
