@@ -50,6 +50,7 @@ import {
   saveImageFile,
 } from "./assets";
 import { bulletsToMarkdown, htmlToMarkdown } from "./htmlmd";
+import { openLightbox } from "./lightbox";
 
 /** Ba chế độ xem một note, đúng bộ của Obsidian:
  *  - `live`   — Live Preview: cú pháp ẩn trừ dòng đang có con trỏ (mặc định)
@@ -489,7 +490,36 @@ class ImageWidget extends WidgetType {
     // Ảnh remote hỏng/404 chỉ báo qua sự kiện error — không có nó thì người dùng
     // thấy một khoảng trắng và tưởng app lỗi.
     img.addEventListener("error", () => fail(`không tải được ảnh: ${this.src}`));
-    el.append(img);
+    img.draggable = false;
+
+    // Như Obsidian: bấm ảnh = phóng to; rê vào hiện hai nút nhỏ góc trên phải —
+    // 🔍 phóng to và </> hiện markdown để sửa. Khung bọc inline-block để nút
+    // bám góc ẢNH chứ không phải góc cột chữ.
+    const frame = document.createElement("div");
+    frame.className = "cm-img-frame";
+    const zoom = () => img.src && openLightbox(img.src, alt);
+    const tools = document.createElement("div");
+    tools.className = "cm-img-tools";
+    tools.append(
+      imgTool("Phóng to", ICON_ZOOM_IN, zoom),
+      imgTool("Sửa (hiện markdown)", ICON_CODE, () => {
+        // Vị trí lấy lúc bấm bằng posAtDOM: widget được tái dùng khi src không
+        // đổi (eq), toạ độ lưu lúc dựng có thể đã lệch. Con trỏ vào dòng là
+        // blockPreview tự trả về text thô.
+        const line = view.state.doc.lineAt(view.posAtDOM(el));
+        view.dispatch({ selection: { anchor: line.to }, scrollIntoView: true });
+        view.focus();
+      }, "cm-img-code"),
+    );
+    img.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      zoom();
+    });
+    // Không để mousedown trên ảnh/nút đặt con trỏ hay bôi đen trong editor.
+    frame.addEventListener("mousedown", (e) => e.preventDefault());
+    frame.append(img, tools);
+    el.append(frame);
 
     // Path note đang mở: link tương đối / trùng tên được tìm theo thư mục của nó.
     resolveImageSrc(this.src, notePathOf.get(view)?.() ?? null)
@@ -500,10 +530,33 @@ class ImageWidget extends WidgetType {
     return el;
   }
 
-  /** Cho mousedown đi qua để bấm vào ảnh là đặt được con trỏ vào dòng mà sửa. */
+  /** Ảnh + nút tự lo sự kiện của mình (bấm = phóng to). Ngoài khung ảnh (lề hai
+   *  bên, dòng báo lỗi) thì cho mousedown đi qua để đặt con trỏ vào dòng mà sửa. */
   ignoreEvent(e: Event) {
+    if ((e.target as Element | null)?.closest?.(".cm-img-frame")) return true;
     return e.type !== "mousedown";
   }
+}
+
+// Lucide "zoom-in" / "code-xml", vẽ tay vì widget là DOM thuần chứ không phải JSX.
+const ICON_ZOOM_IN =
+  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></svg>';
+const ICON_CODE =
+  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>';
+
+/** Nút nhỏ trên thanh công cụ của ảnh. */
+function imgTool(label: string, icon: string, run: () => void, extra = "") {
+  const btn = document.createElement("button");
+  btn.className = extra ? `cm-img-tool ${extra}` : "cm-img-tool";
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.innerHTML = icon;
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    run();
+  });
+  return btn;
 }
 
 // ---- dán ảnh từ clipboard ----
@@ -1382,6 +1435,41 @@ const themeStyles = {
     height: "auto",
     borderRadius: "8px",
   },
+  ".cm-img-frame": {
+    position: "relative",
+    display: "inline-block",
+    maxWidth: "100%",
+    verticalAlign: "top",
+  },
+  ".cm-img-frame img": { cursor: "zoom-in" },
+  // Thanh nút góc trên phải ảnh: ẩn tới khi rê vào ảnh, như Obsidian.
+  ".cm-img-tools": {
+    position: "absolute",
+    top: "var(--sp-sm)",
+    right: "var(--sp-sm)",
+    display: "flex",
+    gap: "2px",
+    padding: "2px",
+    background: "var(--bg-panel)",
+    border: "1px solid var(--border)",
+    borderRadius: "var(--r-sm)",
+    boxShadow: "var(--shadow-card)",
+    opacity: "0",
+    transition: "opacity 0.12s",
+  },
+  ".cm-img-frame:hover .cm-img-tools, .cm-img-tools:focus-within": { opacity: "1" },
+  ".cm-img-tool": {
+    display: "flex",
+    padding: "4px",
+    border: "none",
+    borderRadius: "4px",
+    background: "transparent",
+    color: "var(--fg-muted)",
+    cursor: "pointer",
+  },
+  ".cm-img-tool:hover": { background: "var(--hover)", color: "var(--fg-strong)" },
+  // Reading view không sửa được → chỉ còn nút phóng to.
+  "&.cm-reading .cm-img-code": { display: "none" },
   ".cm-img-error": {
     color: "var(--danger)",
     fontFamily: "var(--font-mono)",
