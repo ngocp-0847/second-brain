@@ -3950,3 +3950,53 @@ body.printing .print-root {
     break-inside: avoid;
   }
 }
+
+/* Phóng to ảnh trong note (ui/src/lightbox.ts). Ảnh đặt ở (0,0), JS ghi
+ * transform translate+scale — zoom quanh con trỏ, kéo để di chuyển. */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  overflow: hidden;
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+  touch-action: none;
+  outline: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.lightbox.ready {
+  opacity: 1;
+}
+.lightbox.dragging {
+  cursor: grabbing;
+}
+.lightbox-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-modal);
+  user-select: none;
+  cursor: grab;
+}
+.lightbox.dragging .lightbox-img {
+  cursor: grabbing;
+}
+.lightbox-zoom {
+  position: absolute;
+  left: 50%;
+  bottom: var(--sp-lg);
+  transform: translateX(-50%);
+  padding: var(--sp-xs) var(--sp-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--fg-muted);
+  font-size: var(--fs-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
