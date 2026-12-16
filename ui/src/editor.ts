@@ -1332,15 +1332,26 @@ const themeStyles = {
   ".cm-line.cm-codeblock": {
     margin: "0 1.5rem",
     padding: "0 1rem",
-    background: "var(--code-bg)",
+    position: "relative",
     fontFamily: "var(--font-mono)",
     fontSize: "0.875em",
     lineHeight: "1.5",
     color: "var(--fg)",
     "--code-ink": "var(--fg)",
   },
+  // Nền KHÔNG đặt thẳng lên dòng: drawSelection() vẽ vùng chọn ở layer z-index
+  // âm dưới chữ, nền đục của dòng sẽ che mất. Vẽ nền bằng ::before nằm dưới cả
+  // layer đó (cùng stacking context của .cm-scroller).
+  ".cm-line.cm-codeblock::before": {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    zIndex: "-10",
+    borderRadius: "inherit",
+    background: "var(--code-bg)",
+    pointerEvents: "none",
+  },
   ".cm-line.cm-codeblock-begin": {
-    position: "relative",
     paddingTop: "0.5em",
     borderTopLeftRadius: "4px",
     borderTopRightRadius: "4px",
