@@ -287,6 +287,30 @@ fn lint(vault: &Vault, now: i64) -> Result<Vec<Finding>> {
 // ---------- run / report / apply ----------
 
 pub fn run(vault: &mut Vault) -> Result<Report> {
+    let snapshotted = snapshot_before(&vault.root);
+    let report = run_after_snapshot(vault, snapshotted)?;
+    if !report.applied.is_empty() {
+        snapshot_after(&vault.root);
+    }
+    Ok(report)
+}
+
+/// Snapshot "trước khi lint". Tách khỏi [`run`] để app chạy được nó NGOÀI khoá
+/// vault: `git add -A` cả vault (kèm ảnh) có thể mất vài giây, giữ khoá suốt
+/// lúc đó là autosave và mọi command của UI phải đứng chờ.
+pub fn snapshot_before(root: &Path) -> bool {
+    snapshot(root, "trước khi lint").unwrap_or(false)
+}
+
+/// Snapshot "sau auto-fix" — gọi khi `report.applied` không rỗng, ngoài khoá vault.
+pub fn snapshot_after(root: &Path) {
+    let _ = snapshot(root, "sau auto-fix");
+}
+
+/// Phần của [`run`] cần vault: index, lint, áp dụng auto-fix, ghi report.
+/// `snapshotted` = [`snapshot_before`] đã thành công (không có thì auto hạ xuống
+/// propose). KHÔNG tự snapshot sau auto-fix — caller gọi [`snapshot_after`].
+pub fn run_after_snapshot(vault: &mut Vault, snapshotted: bool) -> Result<Report> {
     ensure_schema(vault)?;
     vault.index()?;
     let now = std::time::SystemTime::now()
@@ -294,7 +318,6 @@ pub fn run(vault: &mut Vault) -> Result<Report> {
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
 
-    let snapshotted = snapshot(&vault.root, "trước khi lint").unwrap_or(false);
     let findings = lint(vault, now)?;
 
     vault.db.conn.execute(
@@ -352,10 +375,6 @@ pub fn run(vault: &mut Vault) -> Result<Report> {
             "pending" => proposals.push(row),
             _ => suggestions.push(row),
         }
-    }
-
-    if !applied.is_empty() {
-        let _ = snapshot(&vault.root, "sau auto-fix");
     }
 
     Ok(Report { run_id, ts: now, snapshotted, applied, proposals, suggestions })
