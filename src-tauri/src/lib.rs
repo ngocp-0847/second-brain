@@ -124,7 +124,7 @@ fn vault_info(vault: &mut Vault, index_ms: u128) -> anyhow::Result<VaultInfo> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_vault(path: String, app: AppHandle, state: State<AppState>) -> CmdResult<VaultInfo> {
     // Không có guard này thì Db::open sẽ create_dir_all và âm thầm dựng lại một
     // vault rỗng khi path đã biến mất (folder bị xoá, ổ rời rút ra, drive unmount).
@@ -145,7 +145,7 @@ fn open_vault(path: String, app: AppHandle, state: State<AppState>) -> CmdResult
     Ok(info)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn refresh(state: State<AppState>) -> CmdResult<VaultInfo> {
     with_vault(&state, |v| {
         let stats = v.index()?;
@@ -153,7 +153,7 @@ fn refresh(state: State<AppState>) -> CmdResult<VaultInfo> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_note(path: String, state: State<AppState>) -> CmdResult<String> {
     let content = with_vault(&state, |v| {
         let abs = v.abs_path(&path)?;
@@ -165,7 +165,7 @@ fn read_note(path: String, state: State<AppState>) -> CmdResult<String> {
     Ok(content)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 /// `with_info` = true thì trả VaultInfo đã index — nhưng chỉ khi lần ghi này làm
 /// overview đổi (note mới, title đổi, tập link đổi), còn lại trả `None`. Canvas
 /// thì không bao giờ cần, và vault_info có `list_dirs` (walkdir) nên bắt nó dựng
@@ -203,7 +203,7 @@ fn write_note(
     Ok(info)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_note(path: String, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| {
         let mut rel = path.replace('\\', "/");
@@ -243,7 +243,7 @@ fn unique_asset_path(root: &std::path::Path, name: &str) -> anyhow::Result<(Stri
 }
 
 /// Lưu ảnh dán từ clipboard (base64) vào assets/ của vault, trả về path tương đối.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_asset(name: String, data_base64: String, state: State<AppState>) -> CmdResult<String> {
     use base64::Engine;
     with_vault(&state, |v| {
@@ -255,7 +255,7 @@ fn save_asset(name: String, data_base64: String, state: State<AppState>) -> CmdR
 }
 
 /// Copy một file ngoài vault (chọn qua dialog) vào assets/, trả về path tương đối.
-#[tauri::command]
+#[tauri::command(async)]
 fn import_asset(src: String, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| {
         let name = std::path::Path::new(&src)
@@ -269,7 +269,7 @@ fn import_asset(src: String, state: State<AppState>) -> CmdResult<String> {
 }
 
 /// Đọc file nhị phân trong vault dưới dạng base64 (hiển thị ảnh trong canvas).
-#[tauri::command]
+#[tauri::command(async)]
 fn read_asset(path: String, state: State<AppState>) -> CmdResult<String> {
     use base64::Engine;
     with_vault(&state, |v| {
@@ -344,7 +344,7 @@ fn resolve_attachment(root: &std::path::Path, link: &str, from: Option<&str>) ->
 }
 
 /// Link đính kèm trong note `from` → path thật để đọc (xem `resolve_attachment`).
-#[tauri::command]
+#[tauri::command(async)]
 fn resolve_asset(link: String, from: Option<String>, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| {
         resolve_attachment(&v.root, &link, from.as_deref())
@@ -352,7 +352,7 @@ fn resolve_asset(link: String, from: Option<String>, state: State<AppState>) -> 
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_folder(path: String, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| {
         let rel = path.replace('\\', "/");
@@ -369,13 +369,13 @@ fn create_folder(path: String, state: State<AppState>) -> CmdResult<String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_folder(from: String, to: String, state: State<AppState>) -> CmdResult<()> {
     with_vault(&state, |v| v.rename_dir(&from, &to))?;
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_note(from: String, to: String, state: State<AppState>) -> CmdResult<usize> {
     let n = with_vault(&state, |v| v.rename_note(&from, &to))?;
     // Mang lịch sử revision theo path mới (chuẩn hóa giống UI: thêm .md, / thay \).
@@ -387,7 +387,7 @@ fn rename_note(from: String, to: String, state: State<AppState>) -> CmdResult<us
     Ok(n)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn trash_note(path: String, state: State<AppState>) -> CmdResult<()> {
     // Snapshot nội dung trước khi vào thùng rác — xóa nhầm vẫn cứu được từ 🕘.
     // Chỉ note mới có nội dung text; ảnh/canvas đọc ra rỗng, snapshot chỉ tạo rác.
@@ -405,7 +405,7 @@ fn trash_note(path: String, state: State<AppState>) -> CmdResult<()> {
 /// Đổi tên / di chuyển file KHÔNG phải note (canvas…). Chỉ move trên đĩa: các
 /// file này không nằm trong link graph nên không có wikilink nào để rewrite.
 /// Tự giữ lại đuôi gốc nếu tên mới thiếu. Trả về path tương đối mới.
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_file(from: String, to: String, state: State<AppState>) -> CmdResult<String> {
     let to_norm = with_vault(&state, |v| {
         let from_abs = v.abs_path(&from)?;
@@ -438,13 +438,13 @@ fn rename_file(from: String, to: String, state: State<AppState>) -> CmdResult<St
 
 /// Thứ tự sắp tay của file explorer (`.brain/order.json`): folder → tên con.
 /// File hỏng (vd. conflict git) → lỗi, UI dùng sort mặc định và báo người dùng.
-#[tauri::command]
+#[tauri::command(async)]
 fn tree_order_get(state: State<AppState>) -> CmdResult<std::collections::BTreeMap<String, Vec<String>>> {
     with_vault(&state, |v| Ok(vault_core::order::load(&v.root)?.folders))
 }
 
 /// Ghi thứ tự của một hoặc nhiều folder trong một lần ghi. Mảng rỗng = bỏ khoá.
-#[tauri::command]
+#[tauri::command(async)]
 fn tree_order_set(
     folders: std::collections::HashMap<String, Vec<String>>,
     state: State<AppState>,
@@ -462,20 +462,20 @@ fn tree_order_set(
 
 /// Xóa cả folder (vào .brain/trash). Không snapshot từng note bên trong —
 /// thùng rác giữ nguyên cây thư mục nên khôi phục tay được.
-#[tauri::command]
+#[tauri::command(async)]
 fn trash_folder(path: String, state: State<AppState>) -> CmdResult<()> {
     with_vault(&state, |v| v.trash_dir(&path))
 }
 
 /// Nhân bản note, trả về path tương đối của bản sao.
-#[tauri::command]
+#[tauri::command(async)]
 fn duplicate_note(path: String, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| v.duplicate_note(&path))
 }
 
 /// Đường dẫn tuyệt đối (dạng native, để copy hoặc đưa cho shell).
 /// `path` rỗng → thư mục gốc của vault.
-#[tauri::command]
+#[tauri::command(async)]
 fn abs_path(path: String, state: State<AppState>) -> CmdResult<String> {
     with_vault(&state, |v| {
         let p = if path.is_empty() { v.root.clone() } else { v.abs_path(&path)? };
@@ -484,7 +484,7 @@ fn abs_path(path: String, state: State<AppState>) -> CmdResult<String> {
 }
 
 /// Mở File Explorer và chọn sẵn file. `path` rỗng → mở thư mục vault.
-#[tauri::command]
+#[tauri::command(async)]
 fn reveal_in_explorer(path: String, state: State<AppState>) -> CmdResult<()> {
     let abs = abs_path(path.clone(), state)?;
     #[cfg(windows)]
@@ -507,7 +507,7 @@ fn reveal_in_explorer(path: String, state: State<AppState>) -> CmdResult<()> {
 }
 
 /// Mở file bằng app mặc định của hệ điều hành.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_external(path: String, state: State<AppState>) -> CmdResult<()> {
     let abs = abs_path(path, state)?;
     #[cfg(windows)]
@@ -583,19 +583,19 @@ fn urlencode(s: &str) -> String {
 }
 
 /// Danh sách revision của một note (mới nhất trước).
-#[tauri::command]
+#[tauri::command(async)]
 fn note_history(path: String, state: State<AppState>) -> CmdResult<Vec<history::RevisionMeta>> {
     with_history(&state, |h| h.list(&path)).ok_or_else(|| "chưa mở vault".to_string())
 }
 
 /// Nội dung đầy đủ của một revision.
-#[tauri::command]
+#[tauri::command(async)]
 fn history_get(id: i64, state: State<AppState>) -> CmdResult<String> {
     with_history(&state, |h| h.get(id)).ok_or_else(|| "không tìm thấy revision".to_string())
 }
 
 /// Search từ khóa (FTS5/BM25).
-#[tauri::command]
+#[tauri::command(async)]
 fn search_notes(query: String, limit: usize, state: State<AppState>) -> CmdResult<Vec<SearchHitDto>> {
     with_vault(&state, |v| Ok(v.db.search_notes(&query, limit)?.into_iter().map(hit_dto).collect()))
 }
@@ -608,7 +608,7 @@ struct RelatedDto {
 }
 
 /// Note liên quan với note đang mở (tag chung / đồng trích dẫn / trùng từ khóa).
-#[tauri::command]
+#[tauri::command(async)]
 fn related_notes(path: String, state: State<AppState>) -> CmdResult<Vec<RelatedDto>> {
     with_vault(&state, |v| {
         Ok(v.db
@@ -620,7 +620,7 @@ fn related_notes(path: String, state: State<AppState>) -> CmdResult<Vec<RelatedD
 }
 
 /// Chỗ nhắc tới tên note nhưng chưa link.
-#[tauri::command]
+#[tauri::command(async)]
 fn unlinked_mentions(path: String, state: State<AppState>) -> CmdResult<Vec<SearchHitDto>> {
     with_vault(&state, |v| {
         Ok(v.db.unlinked_mentions(&path, 20)?.into_iter().map(hit_dto).collect())
@@ -904,11 +904,31 @@ fn term_kill(id: u32, term: State<terminal::TermState>) -> CmdResult<()> {
 
 #[tauri::command(async)]
 fn janitor_run(app: AppHandle, state: State<AppState>) -> CmdResult<janitor::Report> {
-    let report = with_vault(&state, |v| janitor::run(v))?;
-    let pref = state.llm_pref.lock().map_err(err)?.clone();
     let root = with_vault(&state, |v| Ok(v.root.clone()))?;
+    let report = run_janitor_unlocked(&state, &root).ok_or("vault đã đổi trong lúc chạy janitor")??;
+    let pref = state.llm_pref.lock().map_err(err)?.clone();
     spawn_janitor_tier2(app, root, pref);
     Ok(report)
+}
+
+/// Chạy janitor tier 1 nhưng chỉ giữ khoá vault ở phần cần db (index, lint,
+/// auto-fix). Hai lượt snapshot git (`git add -A` cả vault) chạy ngoài khoá —
+/// giữ khoá suốt lúc đó là autosave và mọi command UI đứng chờ vài giây.
+/// `None` = vault đã đóng/đổi sang thư mục khác giữa chừng.
+fn run_janitor_unlocked(
+    state: &AppState,
+    root: &std::path::Path,
+) -> Option<CmdResult<janitor::Report>> {
+    let snapshotted = janitor::snapshot_before(root);
+    let report = {
+        let mut guard = state.vault.lock().ok()?;
+        let v = guard.as_mut().filter(|v| v.root == root)?;
+        janitor::run_after_snapshot(v, snapshotted).map_err(err)
+    };
+    if report.as_ref().is_ok_and(|r| !r.applied.is_empty()) {
+        janitor::snapshot_after(root);
+    }
+    Some(report)
 }
 
 /// Tầng 2 (LLM sinh MOC) chạy nền với Vault connection riêng —
@@ -928,29 +948,29 @@ fn spawn_janitor_tier2(app: AppHandle, root: std::path::PathBuf, pref: String) {
     });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn janitor_latest(state: State<AppState>) -> CmdResult<Option<janitor::Report>> {
     with_vault(&state, |v| janitor::latest_report(v))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn janitor_apply(action_id: i64, state: State<AppState>) -> CmdResult<janitor::Applied> {
     with_vault(&state, |v| janitor::apply_action_detailed(v, action_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn janitor_dismiss(action_id: i64, state: State<AppState>) -> CmdResult<()> {
     with_vault(&state, |v| janitor::dismiss_action(v, action_id))
 }
 
 // ---------- skill: luật thường trực của người dùng ----------
 
-#[tauri::command]
+#[tauri::command(async)]
 fn skills_list(state: State<AppState>) -> CmdResult<Vec<janitor::skills::Skill>> {
     with_vault(&state, |v| janitor::skills::list(&v.root))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn skills_save(
     skill: janitor::skills::Skill,
     state: State<AppState>,
@@ -959,14 +979,14 @@ fn skills_save(
     with_vault(&state, |v| janitor::skills::save(&v.root, skill, now))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn skills_delete(id: String, state: State<AppState>) -> CmdResult<()> {
     with_vault(&state, |v| janitor::skills::delete(&v.root, &id))
 }
 
 /// Chạy skill ngay (nút "Chạy ngay" trong Settings). Chạy nền vì agent CLI có thể mất
 /// cả phút — xong thì bắn report như janitor.
-#[tauri::command]
+#[tauri::command(async)]
 fn skills_run_now(app: AppHandle, state: State<AppState>) -> CmdResult<()> {
     let root = with_vault(&state, |v| Ok(v.root.clone()))?;
     let pref = state.llm_pref.lock().map_err(err)?.clone();
@@ -1067,7 +1087,7 @@ fn spawn_nightly_janitor(app: AppHandle) {
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
         let state = app.state::<AppState>();
-        let report = {
+        let root = {
             let mut guard = match state.vault.lock() {
                 Ok(g) => g,
                 Err(_) => continue,
@@ -1077,10 +1097,10 @@ fn spawn_nightly_janitor(app: AppHandle) {
             if !due {
                 continue;
             }
-            (janitor::run(v), v.root.clone())
+            v.root.clone()
         };
-        let (report, root) = report;
-        if let Ok(r) = report {
+        // Khoá đã nhả — snapshot git chạy ngoài khoá (xem run_janitor_unlocked).
+        if let Some(Ok(r)) = run_janitor_unlocked(&state, &root) {
             let _ = app.emit("janitor-report-ready", &r);
             let pref = state.llm_pref.lock().map(|g| g.clone()).unwrap_or_default();
             spawn_janitor_tier2(app.clone(), root, pref);
@@ -1113,7 +1133,7 @@ struct LinkRow {
 
 /// Mọi link của vault trong một lần gọi: sidebar tự dựng cây link/backlink tới
 /// 3 tầng ở phía UI, bung từng tầng không phải hỏi lại backend.
-#[tauri::command]
+#[tauri::command(async)]
 fn link_index(state: State<AppState>) -> CmdResult<Vec<LinkRow>> {
     with_vault(&state, |v| {
         let mut stmt = v.db.conn.prepare(
@@ -1135,7 +1155,7 @@ struct GraphData {
     edges: Vec<GraphEdge>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn graph_data(state: State<AppState>) -> CmdResult<GraphData> {
     with_vault(&state, |v| {
         let nodes = {
@@ -1218,7 +1238,7 @@ fn epoch_ms(t: std::io::Result<std::time::SystemTime>) -> Option<i64> {
 /// canvas, ảnh) — để sắp "Modified time"/"Created time" như Obsidian. Đọc thẳng
 /// từ đĩa chứ không từ index: canvas/ảnh không có trong db, và db chỉ giữ mtime.
 /// FS không có birthtime (vài FS trên Linux) → ctime lùi về mtime.
-#[tauri::command]
+#[tauri::command(async)]
 fn file_times(state: State<AppState>) -> CmdResult<HashMap<String, [i64; 2]>> {
     let exts: Vec<&str> = ["md", "canvas"].into_iter().chain(IMAGE_EXTS).collect();
     with_vault(&state, |v| {
@@ -1233,7 +1253,7 @@ fn file_times(state: State<AppState>) -> CmdResult<HashMap<String, [i64; 2]>> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_canvases(state: State<AppState>) -> CmdResult<Vec<String>> {
     with_vault(&state, |v| Ok(list_by_ext(&v.root, &["canvas"])))
 }
@@ -1242,7 +1262,7 @@ fn list_canvases(state: State<AppState>) -> CmdResult<Vec<String>> {
 /// thiếu nó thì dán ảnh xong `assets/` hiện ra mà rỗng không.
 const IMAGE_EXTS: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_assets(state: State<AppState>) -> CmdResult<Vec<String>> {
     with_vault(&state, |v| Ok(list_by_ext(&v.root, &IMAGE_EXTS)))
 }
@@ -1257,7 +1277,7 @@ fn hit_dto(h: vault_core::db::SearchHit) -> SearchHitDto {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn backlinks(path: String, state: State<AppState>) -> CmdResult<Vec<BacklinkDto>> {
     with_vault(&state, |v| {
         Ok(v.db
@@ -1270,7 +1290,7 @@ fn backlinks(path: String, state: State<AppState>) -> CmdResult<Vec<BacklinkDto>
 
 /// Note nào đang nhúng file này — "backlinks" cho ảnh, thứ `backlinks`
 /// thường không trả về được vì ảnh không có hàng trong bảng `note`.
-#[tauri::command]
+#[tauri::command(async)]
 fn asset_usage(path: String, state: State<AppState>) -> CmdResult<Vec<BacklinkDto>> {
     with_vault(&state, |v| {
         Ok(v.db
@@ -1281,7 +1301,7 @@ fn asset_usage(path: String, state: State<AppState>) -> CmdResult<Vec<BacklinkDt
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn resolve_link(target: String, state: State<AppState>) -> CmdResult<Option<String>> {
     with_vault(&state, |v| v.db.resolve_target(&target))
 }

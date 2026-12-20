@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 
 export interface NoteMeta {
   path: string;
@@ -62,82 +62,99 @@ const wrote = <T>(path: string) => (r: T) => {
   return r;
 };
 
+/** Hàng đợi FIFO cho mọi command chạm vault.
+ *
+ *  Các command này chạy async ở backend (ngoài main thread — index/walkdir cả
+ *  vault không còn làm đơ cửa sổ). Đổi lại Tauri không còn giữ thứ tự gọi như
+ *  khi chúng chạy tuần tự trên main thread, mà UI lại dựa vào thứ tự đó:
+ *  `editor.flush()` bắn `write_note` không chờ rồi gọi ngay `rename_note` /
+ *  `read_note` — rename chạy trước ghi là ghi tạo lại file cũ. Backend vốn
+ *  tuần tự hoá bằng mutex vault nên xếp hàng ở đây không mất thông lượng.
+ *  Command dài không cần thứ tự (agent, ask, janitor_run) KHÔNG đi qua đây. */
+let vaultTail: Promise<unknown> = Promise.resolve();
+const vinvoke = <T>(cmd: string, args?: InvokeArgs): Promise<T> => {
+  const run = () => invoke<T>(cmd, args);
+  const p = vaultTail.then(run, run);
+  vaultTail = p.catch(() => {});
+  return p;
+};
+
 export const api = {
-  openVault: (path: string) => invoke<VaultInfo>("open_vault", { path }),
-  refresh: () => invoke<VaultInfo>("refresh"),
-  readNote: (path: string) => invoke<string>("read_note", { path }),
+  openVault: (path: string) => vinvoke<VaultInfo>("open_vault", { path }),
+  refresh: () => vinvoke<VaultInfo>("refresh"),
+  readNote: (path: string) => vinvoke<string>("read_note", { path }),
   writeNote: (path: string, content: string) =>
-    invoke<null>("write_note", { path, content, withInfo: false }).then(wrote(path)),
+    vinvoke<null>("write_note", { path, content, withInfo: false }).then(wrote(path)),
   /** Lưu + index đúng file đó. Trả VaultInfo khi overview đổi (note mới, title,
    *  link); chỉ sửa chữ trong thân note thì trả null — giữ nguyên state cũ. */
   writeNoteWithInfo: (path: string, content: string) =>
-    invoke<VaultInfo | null>("write_note", { path, content, withInfo: true }).then(wrote(path)),
-  createNote: (path: string) => invoke<string>("create_note", { path }),
-  createFolder: (path: string) => invoke<string>("create_folder", { path }),
+    vinvoke<VaultInfo | null>("write_note", { path, content, withInfo: true }).then(wrote(path)),
+  createNote: (path: string) => vinvoke<string>("create_note", { path }),
+  createFolder: (path: string) => vinvoke<string>("create_folder", { path }),
   renameFolder: (from: string, to: string) =>
-    invoke<void>("rename_folder", { from, to }),
+    vinvoke<void>("rename_folder", { from, to }),
   renameNote: (from: string, to: string) =>
-    invoke<number>("rename_note", { from, to }),
-  trashNote: (path: string) => invoke<void>("trash_note", { path }),
-  trashFolder: (path: string) => invoke<void>("trash_folder", { path }),
-  duplicateNote: (path: string) => invoke<string>("duplicate_note", { path }),
+    vinvoke<number>("rename_note", { from, to }),
+  trashNote: (path: string) => vinvoke<void>("trash_note", { path }),
+  trashFolder: (path: string) => vinvoke<void>("trash_folder", { path }),
+  duplicateNote: (path: string) => vinvoke<string>("duplicate_note", { path }),
   /** Đổi tên/di chuyển file không phải note (canvas…). Trả path mới. */
-  renameFile: (from: string, to: string) => invoke<string>("rename_file", { from, to }),
+  renameFile: (from: string, to: string) => vinvoke<string>("rename_file", { from, to }),
   /** Thứ tự sắp tay (`.brain/order.json`): path folder → tên con. */
-  treeOrderGet: () => invoke<Record<string, string[]>>("tree_order_get"),
+  treeOrderGet: () => vinvoke<Record<string, string[]>>("tree_order_get"),
   /** Ghi thứ tự của một/nhiều folder trong một lần ghi; mảng rỗng = bỏ. */
-  treeOrderSet: (folders: Record<string, string[]>) => invoke<void>("tree_order_set", { folders }),
+  treeOrderSet: (folders: Record<string, string[]>) => vinvoke<void>("tree_order_set", { folders }),
   /** Đường dẫn tuyệt đối dạng native; path rỗng = thư mục gốc vault. */
-  absPath: (path: string) => invoke<string>("abs_path", { path }),
-  revealInExplorer: (path: string) => invoke<void>("reveal_in_explorer", { path }),
-  openExternal: (path: string) => invoke<void>("open_external", { path }),
+  absPath: (path: string) => vinvoke<string>("abs_path", { path }),
+  revealInExplorer: (path: string) => vinvoke<void>("reveal_in_explorer", { path }),
+  openExternal: (path: string) => vinvoke<void>("open_external", { path }),
   /** Mở link http(s)/mailto bằng trình duyệt mặc định (window.open không ra ngoài được). */
   openUrl: (url: string) => invoke<void>("open_url", { url }),
   openNoteWindow: (path: string) => invoke<void>("open_note_window", { path }),
   search: (query: string, limit = 20) =>
-    invoke<SearchHit[]>("search_notes", { query, limit }),
-  backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),
+    vinvoke<SearchHit[]>("search_notes", { query, limit }),
+  backlinks: (path: string) => vinvoke<Backlink[]>("backlinks", { path }),
   /** Note nào đang nhúng file này — backlinks cho ảnh. */
-  assetUsage: (path: string) => invoke<Backlink[]>("asset_usage", { path }),
+  assetUsage: (path: string) => vinvoke<Backlink[]>("asset_usage", { path }),
   resolveLink: (target: string) =>
-    invoke<string | null>("resolve_link", { target }),
-  relatedNotes: (path: string) => invoke<RelatedNote[]>("related_notes", { path }),
+    vinvoke<string | null>("resolve_link", { target }),
+  relatedNotes: (path: string) => vinvoke<RelatedNote[]>("related_notes", { path }),
   unlinkedMentions: (path: string) =>
-    invoke<SearchHit[]>("unlinked_mentions", { path }),
+    vinvoke<SearchHit[]>("unlinked_mentions", { path }),
   ask: (question: string) => invoke<AnswerDto>("ask_vault", { question }),
   getLlmSettings: () => invoke<LlmSettings>("get_llm_settings"),
   setLlmPref: (pref: string) => invoke<void>("set_llm_pref", { pref }),
   janitorRun: () => invoke<JanitorReport>("janitor_run"),
-  janitorLatest: () => invoke<JanitorReport | null>("janitor_latest"),
+  janitorLatest: () => vinvoke<JanitorReport | null>("janitor_latest"),
   janitorApply: (actionId: number) =>
-    invoke<JanitorApplied>("janitor_apply", { actionId }),
-  janitorDismiss: (actionId: number) => invoke<void>("janitor_dismiss", { actionId }),
+    vinvoke<JanitorApplied>("janitor_apply", { actionId }),
+  janitorDismiss: (actionId: number) => vinvoke<void>("janitor_dismiss", { actionId }),
   /** Luật thường trực người dùng đặt ra; agent chạy lại mỗi giờ. */
-  skillsList: () => invoke<Skill[]>("skills_list"),
-  skillsSave: (skill: Skill) => invoke<Skill>("skills_save", { skill }),
-  skillsDelete: (id: string) => invoke<void>("skills_delete", { id }),
-  skillsRunNow: () => invoke<void>("skills_run_now"),
-  graphData: () => invoke<GraphData>("graph_data"),
-  listCanvases: () => invoke<string[]>("list_canvases"),
+  skillsList: () => vinvoke<Skill[]>("skills_list"),
+  skillsSave: (skill: Skill) => vinvoke<Skill>("skills_save", { skill }),
+  skillsDelete: (id: string) => vinvoke<void>("skills_delete", { id }),
+  skillsRunNow: () => vinvoke<void>("skills_run_now"),
+  graphData: () => vinvoke<GraphData>("graph_data"),
+  listCanvases: () => vinvoke<string[]>("list_canvases"),
   /** Ảnh trong vault (không nằm trong index note) — sidebar hiện chung cây. */
-  listAssets: () => invoke<string[]>("list_assets"),
+  listAssets: () => vinvoke<string[]>("list_assets"),
   /** path → [mtime, ctime] (epoch ms) của note/canvas/ảnh — cho sort theo thời gian. */
-  fileTimes: () => invoke<Record<string, [number, number]>>("file_times"),
+  fileTimes: () => vinvoke<Record<string, [number, number]>>("file_times"),
   /** Mọi link của vault (note → note đã resolve, hoặc target thô như ảnh nhúng). */
-  linkIndex: () => invoke<LinkRow[]>("link_index"),
+  linkIndex: () => vinvoke<LinkRow[]>("link_index"),
   /** Dựng sẵn process Claude Code cho panel Agent (khỏi chờ khởi động ở tin đầu). */
   agentWarm: () => invoke<void>("agent_warm"),
   /** "Phiên mới": bỏ hội thoại cũ, dựng sẵn process sạch. */
   agentReset: () => invoke<void>("agent_reset"),
   saveAsset: (name: string, dataBase64: string) =>
-    invoke<string>("save_asset", { name, dataBase64 }),
-  importAsset: (src: string) => invoke<string>("import_asset", { src }),
-  readAsset: (path: string) => invoke<string>("read_asset", { path }),
+    vinvoke<string>("save_asset", { name, dataBase64 }),
+  importAsset: (src: string) => vinvoke<string>("import_asset", { src }),
+  readAsset: (path: string) => vinvoke<string>("read_asset", { path }),
   /** Link đính kèm trong note `from` → path thật (path đầy đủ → tương đối → theo tên, như Obsidian). */
-  resolveAsset: (link: string, from: string | null) => invoke<string>("resolve_asset", { link, from }),
+  resolveAsset: (link: string, from: string | null) => vinvoke<string>("resolve_asset", { link, from }),
   gitSync: () => invoke<string>("git_sync"),
-  noteHistory: (path: string) => invoke<RevisionMeta[]>("note_history", { path }),
-  historyGet: (id: number) => invoke<string>("history_get", { id }),
+  noteHistory: (path: string) => vinvoke<RevisionMeta[]>("note_history", { path }),
+  historyGet: (id: number) => vinvoke<string>("history_get", { id }),
   agentChat: (message: string, contextPath: string | null, sessionId: string | null) =>
     invoke<AgentReply>("agent_chat", { message, contextPath, sessionId }),
   /** Sửa đúng vùng chọn: trả về text mới cho vùng đó, UI tự thay vào editor. */
