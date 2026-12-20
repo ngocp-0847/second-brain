@@ -38,6 +38,8 @@ export {
   ArrowRight as IconForward,
   PanelRight as IconPanelOpen,
   PanelRightClose as IconPanelClose,
+  PanelLeft as IconSidebarOpen,
+  PanelLeftClose as IconSidebarClose,
   // ---- note header ----
   History as IconHistory,
   Pencil as IconRename,

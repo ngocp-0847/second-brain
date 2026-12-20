@@ -66,6 +66,8 @@ import {
   IconOpenNewTab,
   IconPanelClose,
   IconPanelOpen,
+  IconSidebarClose,
+  IconSidebarOpen,
   IconPdf,
   IconPin,
   IconProperty,
@@ -305,6 +307,8 @@ export default function App() {
   // Agent chat sidebar + terminal panel + git sync + panel phải (backlinks)
   const [chatOpen, setChatOpen] = createSignal(localStorage.getItem("chatOpen") === "1");
   const [rightOpen, setRightOpen] = createSignal(localStorage.getItem("rightOpen") !== "0");
+  // Sidebar trái (cây file) thu gọn được để lấy chỗ cho editor; nhớ giữa các lần mở app.
+  const [leftOpen, setLeftOpen] = createSignal(localStorage.getItem("leftOpen") !== "0");
   const [termVisible, setTermVisible] = createSignal(false);
   // Terminal đã từng mở trong phiên → giữ component (và PTY) sống khi ẩn.
   const termMounted = createMemo<boolean>((was) => was || termVisible(), false);
@@ -2234,6 +2238,12 @@ export default function App() {
     localStorage.setItem("rightOpen", v ? "1" : "0");
   };
 
+  const toggleLeft = () => {
+    const v = !leftOpen();
+    setLeftOpen(v);
+    localStorage.setItem("leftOpen", v ? "1" : "0");
+  };
+
   /** Sync GitHub một chạm: add → commit → push (git CLI chạy trong vault). */
   const gitSync = async () => {
     if (syncBusy()) return;
@@ -2792,6 +2802,11 @@ export default function App() {
         if (view() === "canvas") return;
         e.preventDefault();
         toggleGraph();
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === "Backslash") {
+        // Ctrl+\ thu gọn/mở sidebar trái. Trong terminal thì nhường: đó là ^\ (SIGQUIT).
+        if (el?.closest(".xterm")) return;
+        e.preventDefault();
+        toggleLeft();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         editor.flush();
@@ -2856,8 +2871,13 @@ export default function App() {
   return (
     <div
       class="app"
-      classList={{ "chat-open": chatOpen(), "right-closed": !rightOpen() }}
-      style={{ "--sidebar-w": `${sideWidth.get()}px`, "--chat-w": `${chatWidth.get()}px` }}
+      classList={{ "chat-open": chatOpen(), "right-closed": !rightOpen(), "left-closed": !leftOpen() }}
+      // Đóng sidebar = cột rộng 0 (không display:none: các panel xếp cột tự động
+      // theo thứ tự, bỏ sidebar ra là main nhảy sang cột của nó). Độ rộng đã kéo vẫn giữ.
+      style={{
+        "--sidebar-w": leftOpen() ? `${sideWidth.get()}px` : "0px",
+        "--chat-w": `${chatWidth.get()}px`,
+      }}
     >
       <nav class="ribbon">
         <button title="Tìm hoặc tạo note (Ctrl+K / Ctrl+O)" onClick={() => { setOmniOpen(true); setOmniQuery(""); setAnswer(null); queueMicrotask(() => omniInput?.focus()); }}><IconSearch /></button>
@@ -2883,7 +2903,9 @@ export default function App() {
       {/* Thanh kéo đặt thẳng trong .app (không nằm trong panel): panel có
           overflow:hidden sẽ cắt mất nửa thanh và vạch màu. CSS canh vị trí theo
           --sidebar-w / --chat-w. */}
-      <PanelResizer edge="right" width={sideWidth} label="sidebar" />
+      <Show when={leftOpen()}>
+        <PanelResizer edge="right" width={sideWidth} label="sidebar" />
+      </Show>
       <Show when={chatOpen()}>
         <PanelResizer edge="left" width={chatWidth} label="panel Agent" />
       </Show>
@@ -3019,6 +3041,13 @@ export default function App() {
 
       <main class="main">
         <div class="tabbar">
+          <button
+            class="tab-add"
+            title={leftOpen() ? "Thu gọn sidebar trái (Ctrl+\\)" : "Mở sidebar trái (Ctrl+\\)"}
+            onClick={toggleLeft}
+          >
+            {leftOpen() ? <IconSidebarClose /> : <IconSidebarOpen />}
+          </button>
           <For each={tabs()}>
             {(t) => (
               <div
