@@ -213,6 +213,14 @@ body.col-resizing * {
   display: none;
 }
 
+/* Sidebar trái thu gọn: App đặt --sidebar-w = 0 nên cột co về 0. Giữ phần tử
+ * trong grid (display:none làm main nhảy sang cột sidebar), chỉ ẩn nội dung
+ * và viền để khỏi lộ vạch 1px / bắt focus bằng Tab. */
+.app.left-closed .sidebar {
+  visibility: hidden;
+  border-right: none;
+}
+
 /* ---- ribbon (icon dọc kiểu Obsidian) ---- */
 .ribbon {
   grid-row: 1;
